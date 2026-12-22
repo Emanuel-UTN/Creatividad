@@ -95,8 +95,8 @@ public sealed class Coop : MonoBehaviour
     static void OpenConnection(bool host,string ip){
         Leave();
         #if !UNITY_WEBGL || UNITY_EDITOR
-        if(!host && (!System.Net.IPAddress.TryParse(ip,out var address) || address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)){
-            Status="Ingresá la dirección IPv4 del anfitrión.";return;
+        if(!host && !CoopWire.TryTunnelAddress(ip, out _, out _) && (!System.Net.IPAddress.TryParse(ip,out var address) || address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)){
+            Status="Ingresá una IP válida o el enlace y la clave de Cloudflare.";return;
         }
 #else
         if(host || !ip.StartsWith("wss://") || !ip.Contains("|")){ Status="Ingresá wss://dirección|clave"; return; }
@@ -106,6 +106,9 @@ public sealed class Coop : MonoBehaviour
         if(host){
             self.members[0]=new Member();
             self.wire.Listen(Port);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            CoopTunnel.Start();
+#endif
             Status="Esperando al equipo";
         }else{
             Status="Conectando…";
@@ -114,6 +117,9 @@ public sealed class Coop : MonoBehaviour
     }
     public static void Leave(){
         if(!self)return;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        CoopTunnel.Stop();
+#endif
         self.wire?.Dispose(); self.wire=null;
         self.members.Clear();
         self.end=""; self.ready=false; self.enemySeen=false;
@@ -207,7 +213,14 @@ public sealed class Coop : MonoBehaviour
         if(wire==null)return;
         if(raw.StartsWith("@error") || (!Host && raw=="@close")){
             if(Active)Finish("Se perdió la conexión con el anfitrión");
-            else{ Leave(); Status="Sin conexión. Revisá la IP y la red."; }
+            else{
+                Leave();
+#if UNITY_WEBGL && !UNITY_EDITOR
+                Status="No se pudo entrar. Revisá el enlace y la clave, y que la sala del anfitrión siga abierta.";
+#else
+                Status="Sin conexión. Revisá la IP y la red.";
+#endif
+            }
             return;
         }
         if(raw=="@open"){

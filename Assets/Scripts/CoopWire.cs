@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -46,8 +47,68 @@ public sealed class CoopWire : IDisposable
         });
     }
 
+    readonly BlockingCollection<string> tunnelOutbound = new BlockingCollection<string>(128);
+    ClientWebSocket tunnelSocket;
+
+    public static bool TryTunnelAddress(string value, out Uri endpoint, out string key)
+    {
+        endpoint = null;
+        key = null;
+        var fields = value.Split(new[] { '|' }, 2);
+        if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[1])) return false;
+        if (!Uri.TryCreate(fields[0].Trim(), UriKind.Absolute, out var address)) return false;
+        if (address.Scheme != "https" && address.Scheme != "wss") return false;
+        endpoint = new UriBuilder(address) { Scheme = "wss", Path = "/play", Query = "", Fragment = "" }.Uri;
+        key = fields[1].Trim();
+        return true;
+    }
+
+    void ConnectTunnel(Uri endpoint, string key)
+    {
+        var socket = new ClientWebSocket();
+        lock (gate) tunnelSocket = socket;
+        Task.Run(async () =>
+        {
+            try
+            {
+                using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
+                {
+                    await socket.ConnectAsync(endpoint, timeout.Token);
+                    await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(key)),
+                        WebSocketMessageType.Text, true, timeout.Token);
+                }
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        foreach (string payload in tunnelOutbound.GetConsumingEnumerable())
+                            await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(payload)),
+                                WebSocketMessageType.Text, true, CancellationToken.None);
+                    }
+                    catch (Exception) { socket.Abort(); }
+                });
+                var buffer = new byte[MaxMessage];
+                int offset = 0;
+                while (offset < buffer.Length)
+                {
+                    var result = await socket.ReceiveAsync(
+                        new ArraySegment<byte>(buffer, offset, buffer.Length - offset), CancellationToken.None);
+                    if (result.MessageType != WebSocketMessageType.Text) break;
+                    offset += result.Count;
+                    if (!result.EndOfMessage) continue;
+                    Emit(0, Encoding.UTF8.GetString(buffer, 0, offset));
+                    offset = 0;
+                }
+                Emit(0, "@close");
+            }
+            catch (Exception) { Emit(0, "@error No se pudo conectar a la sala de Cloudflare."); }
+            finally { tunnelOutbound.CompleteAdding(); socket.Dispose(); }
+        });
+    }
+
     public void Connect(string ip, int port)
     {
+        if (TryTunnelAddress(ip, out var endpoint, out var key)) { ConnectTunnel(endpoint, key); return; }
         Task.Run(() => {
             TcpClient c = new TcpClient();
             try {
@@ -113,6 +174,12 @@ public sealed class CoopWire : IDisposable
         if (string.IsNullOrEmpty(payload) || payload.StartsWith("@", StringComparison.Ordinal)) return;
         int n=Encoding.UTF8.GetByteCount(payload);
         if(n>MaxMessage)return;
+        if (tunnelSocket != null)
+        {
+            try { if (!tunnelOutbound.TryAdd(payload)) tunnelSocket.Abort(); }
+            catch (InvalidOperationException) { }
+            return;
+        }
         var bytes=new byte[n+4];
         bytes[2]=(byte)(n>>8);
         bytes[3]=(byte)n;
@@ -141,6 +208,12 @@ public sealed class CoopWire : IDisposable
 
     public void Dispose()
     {
+        tunnelOutbound.CompleteAdding();
+        lock (gate)
+        {
+            try { tunnelSocket?.Abort(); }
+            catch (ObjectDisposedException) { }
+        }
         TcpClient[] closing;
         lock (gate) { if (disposed) return; disposed = true; if (listener != null) listener.Stop(); closing = new TcpClient[clients.Count]; clients.Values.CopyTo(closing, 0); clients.Clear(); foreach(var queue in outbound.Values)queue.CompleteAdding();outbound.Clear(); }
         foreach (TcpClient c in closing) c.Close();

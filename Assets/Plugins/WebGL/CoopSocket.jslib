@@ -1,8 +1,9 @@
 mergeInto(LibraryManager.library, {
   QConnect: function(url, secret) {
+    const roomKey = UTF8ToString(secret);
     let ws = new WebSocket(UTF8ToString(url));
     Module.quimeraSocket = ws; Module.quimeraMessages = [];
-    ws.onopen = () => ws.send(UTF8ToString(secret));
+    ws.onopen = () => ws.send(roomKey);
     ws.onmessage = e => Module.quimeraMessages.push(e.data);
     ws.onclose = () => Module.quimeraMessages.push('@close');
     ws.onerror = () => Module.quimeraMessages.push('@error No se pudo conectar');

@@ -18,6 +18,8 @@ public class MenuUI : MonoBehaviour
     private float volume, sensitivity;
     private string copiedAddress = "";
     private string address = "";
+    private string roomKey = "";
+    private bool joinViaCloudflare = true;
     private string localAddresses = "No disponible";
     private Vector2 scroll;
     private Texture2D backdrop, panel, normalButton, hoverButton;
@@ -33,7 +35,9 @@ public class MenuUI : MonoBehaviour
 
     private void Start()
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         menuFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Serif" }, 30);
+#endif
         volume = PlayerPrefs.GetFloat("GlobalVolume", .75f);
         sensitivity = PlayerPrefs.GetFloat("MouseSensitivity", .1f);
         AudioListener.volume = volume;
@@ -68,8 +72,8 @@ public class MenuUI : MonoBehaviour
         card.normal.background = panel;
         GUILayout.BeginArea(new Rect(x, (Screen.height-height)/2, width, height), card);
         scroll = GUILayout.BeginScrollView(scroll);
-        var heading = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 30, fontStyle = FontStyle.Bold, wordWrap = true };
-        heading.font = menuFont;
+        var heading = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 25, fontStyle = FontStyle.Bold, wordWrap = true };
+        if (menuFont != null) heading.font = menuFont;
         heading.normal.textColor = new Color(.91f,.91f,.83f);
         var body = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 15, wordWrap = true };
         body.normal.textColor = new Color(.78f,.83f,.80f);
@@ -77,12 +81,12 @@ public class MenuUI : MonoBehaviour
         button.normal.background = normalButton; button.hover.background = hoverButton; button.active.background = hoverButton;
         button.normal.textColor = Color.white; button.hover.textColor = Color.white; button.active.textColor = Color.white;
         GUILayout.Space(12);
-        GUILayout.Label("P R O Y E C T O", body);
-        GUILayout.Label(title.Replace("Proyecto ", "").ToUpperInvariant(), heading);
-        GUILayout.Label("•  INSTALACIÓN DE CONTENCIÓN  •", body);
-        GUILayout.Space(8);
-        GUILayout.Label(subtitle, body);
-        GUILayout.Space(14);
+        if (!settings && !lobby)
+        {
+            GUILayout.Label("PROYECTO QUIMERA", heading);
+            GUILayout.Label(subtitle, body);
+            GUILayout.Space(12);
+        }
         if (settings)
         {
             GUILayout.Label("AJUSTES", heading);
@@ -107,7 +111,7 @@ public class MenuUI : MonoBehaviour
         else if (!lobby)
         {
             if (GUILayout.Button("Jugar solo", button)) { Coop.Leave(); SceneManager.LoadScene(gameSceneName); }
-            if (GUILayout.Button("Jugar en cooperativo", button)) lobby = true;
+            if (GUILayout.Button("Jugar en cooperativo", button)) { lobby = true; scroll = Vector2.zero; }
             if (GUILayout.Button(showHowToPlay ? "Ocultar cómo se juega" : "Cómo se juega", button)) showHowToPlay = !showHowToPlay;
             GUILayout.Space(8);
             GUILayout.Label(objectiveText, body);
@@ -118,71 +122,119 @@ public class MenuUI : MonoBehaviour
         }
         else
         {
-            GUILayout.Label("COOPERATIVO · hasta 4 jugadores", heading);
-            GUILayout.Label("Conectate por la misma red o VPN. Puerto TCP 27841.", body);
-#if UNITY_WEBGL && !UNITY_EDITOR
-            GUILayout.Label("El cooperativo desde navegador todavía no está disponible. Usá la versión instalada de PC.", body);
-#else
-            if (GUILayout.Button(showVpnHelp ? "Ocultar guía de conexión" : "Cómo jugar con Tailscale", button))
-                showVpnHelp = !showVpnHelp;
-            if (showVpnHelp)
+            GUILayout.Label("Cooperativo", heading);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (!Coop.Connected)
             {
-                GUILayout.Label(@"1. Si están en la misma red local, no necesitan VPN.
+                if (GUILayout.Button("Crear sala · Cloudflare", button))
+                {
+                    scroll = Vector2.zero;
+                    showVpnHelp = false;
+                    Coop.Listen();
+                }
+                GUILayout.Label("El enlace y la clave aparecerán cuando el túnel esté listo.", body);
 
-2. Si están en redes distintas, instalen Tailscale en cada computadora e inicien sesión con sus propias cuentas.
-
-3. El anfitrión invita a sus amigos a su red de Tailscale. Todos deben conectarse a esa misma red.
-
-4. El anfitrión crea una sala y comparte su IP de Tailscale, que empieza con 100.
-
-5. Los invitados eligen Unirse, escriben esa IP y esperan a que el anfitrión inicie. El firewall debe permitir el juego por TCP 27841.", body);
-                if (GUILayout.Button("Descargar Tailscale", button)) Application.OpenURL("https://tailscale.com/download");
-                if (GUILayout.Button("Cómo invitar amigos", button)) Application.OpenURL("https://tailscale.com/docs/features/sharing/how-to/invite-any-user");
             }
-#endif
-            GUILayout.Label("Llaves compartidas · Mantené R junto a un compañero caído para reanimarlo. Lleguen juntos a la salida.", body);
-            GUILayout.Label("DIRECCIONES DE ESTA COMPUTADORA", body);
-            foreach (string ip in localAddresses.Split(','))
+            if (Coop.Host)
             {
-                string clean = ip.Trim();
-                if (clean == "" || clean == "No disponible") continue;
-                if (GUILayout.Button(clean + (copiedAddress == clean ? "   ✓ Copiada" : "   · Copiar"), button)) {
-                    GUIUtility.systemCopyBuffer = clean; copiedAddress = clean;
+                if (GUILayout.Button(showVpnHelp ? "Ocultar direcciones" : "Invitar por LAN o Tailscale", button))
+                    showVpnHelp = !showVpnHelp;
+                if (showVpnHelp)
+                {
+                    GUILayout.Label("DIRECCIONES DE ESTA COMPUTADORA", body);
+                    foreach (string ip in localAddresses.Split(','))
+                    {
+                        string clean = ip.Trim();
+                        if (clean == "" || clean == "No disponible") continue;
+                        if (GUILayout.Button(clean + (copiedAddress == clean ? "   ✓ Copiada" : "   · Copiar"), button)) {
+                            GUIUtility.systemCopyBuffer = clean; copiedAddress = clean;
+                        }
+                    }
+                    if (localAddresses == "No disponible") GUILayout.Label(localAddresses, body);
+                    GUILayout.Label("Compartí la IP de la red o VPN que usen todos.", body);
                 }
             }
-            if (localAddresses == "No disponible") GUILayout.Label(localAddresses, body);
-            GUILayout.Label("Compartí la IP de la red o VPN que usen todos.", body);
+#endif
             GUILayout.Space(8);
             if (!Coop.Connected)
             {
                 #if UNITY_WEBGL && !UNITY_EDITOR
-                GUILayout.Label("Dirección segura y clave de la sala, separadas por |", body);
-#else
-                if (GUILayout.Button("Crear sala", button)) Coop.Listen();
-                GUILayout.Label("Dirección IPv4 del anfitrión", body);
-#endif
+                GUILayout.Label("Pedile al anfitrión el enlace de Cloudflare y la clave.", body);
+                GUILayout.Label("Enlace de la sala", body);
                 address = GUILayout.TextField(address, 256, GUILayout.Height(32));
-                if (GUILayout.Button("Unirse a sala", button)) Coop.Join(address.Trim());
+                GUILayout.Label("Clave de la sala", body);
+                roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
+                if (GUILayout.Button("Unirse a sala", button))
+                {
+                    string endpoint = address.Trim();
+                    if (endpoint.StartsWith("https://", System.StringComparison.OrdinalIgnoreCase))
+                        endpoint = "wss://" + endpoint.Substring(8);
+                    Coop.Join(endpoint + "|" + roomKey.Trim());
+                }
+#else
+                GUILayout.Space(8);
+                GUILayout.Label("Unirse a una sala", heading);
+                bool cloudflare = GUILayout.Toolbar(joinViaCloudflare ? 1 : 0, new[] { "LAN / Tailscale", "Cloudflare" }, GUILayout.Height(38)) == 1;
+                if (cloudflare != joinViaCloudflare) { address = ""; joinViaCloudflare = cloudflare; }
+                if (!cloudflare)
+                {
+                    if (GUILayout.Button(showVpnHelp ? "Ocultar guía de conexión" : "Cómo jugar con Tailscale", button))
+                        showVpnHelp = !showVpnHelp;
+                    if (showVpnHelp)
+                    {
+                        GUILayout.Label(@"1. Si están en la misma red local, no necesitan VPN.
+        
+        2. Si están en redes distintas, instalen Tailscale en cada computadora e inicien sesión con sus propias cuentas.
+        
+        3. El anfitrión invita a sus amigos a su red de Tailscale. Todos deben conectarse a esa misma red.
+        
+        4. El anfitrión crea una sala y comparte su IP de Tailscale, que empieza con 100.
+        
+        5. Los invitados eligen Unirse, escriben esa IP y esperan a que el anfitrión inicie. El firewall debe permitir el juego por TCP 27841.", body);
+                        if (GUILayout.Button("Descargar Tailscale", button)) Application.OpenURL("https://tailscale.com/download");
+                        if (GUILayout.Button("Cómo invitar amigos", button)) Application.OpenURL("https://tailscale.com/docs/features/sharing/how-to/invite-any-user");
+                    }
+                }
+                GUILayout.Label(cloudflare ? "Enlace de la sala" : "Dirección IPv4 del anfitrión", body);
+                address = GUILayout.TextField(address, 256, GUILayout.Height(32));
+                if (cloudflare)
+                {
+                    GUILayout.Label("Clave de la sala", body);
+                    roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
+                }
+                if (GUILayout.Button("Unirse a sala", button))
+                    Coop.Join(cloudflare ? address.Trim() + "|" + roomKey.Trim() : address.Trim());
+#endif
             }
             else
             {
                 GUILayout.Label((Coop.Host ? "TU SALA" : "SALA DEL ANFITRIÓN") + "  ·  " + Coop.Count + " / 4 jugadores", heading);
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < Coop.Count; i++)
                     GUILayout.Label(i < Coop.Count ? "●  Jugador " + (i + 1) + (i == 0 ? "  ·  anfitrión" : "  ·  conectado") : "○  Lugar disponible", body);
                 if (Coop.Host)
                 {
+#if !UNITY_WEBGL || UNITY_EDITOR
+                    if (!string.IsNullOrEmpty(CoopTunnel.Link) && !string.IsNullOrEmpty(CoopTunnel.Key))
+                    {
+                        GUILayout.Label(CoopTunnel.Link, body);
+                        GUILayout.Label("Clave " + CoopTunnel.Key, body);
+                        if (GUILayout.Button("Copiar enlace y clave", button))
+                            GUIUtility.systemCopyBuffer = CoopTunnel.Link + "\n" + CoopTunnel.Key;
+                    }
+                    else GUILayout.Label(CoopTunnel.Error ?? "Abriendo túnel de Cloudflare…", body);
+#endif
                     GUI.enabled = Coop.Count >= 2;
                     if (GUILayout.Button("Empezar partida", button)) Coop.Begin();
                     GUI.enabled = true;
                     if (Coop.Count < 2) GUILayout.Label("Esperando al menos a otro jugador...", body);
                 }
-                if (GUILayout.Button("Salir de la sala", button)) Coop.Leave();
+                if (GUILayout.Button("Salir de la sala", button)) { showVpnHelp = false; Coop.Leave(); }
             }
             GUILayout.Space(8);
             GUILayout.Label(Coop.Status ?? "", body);
             if (Coop.UpdateRequired && GUILayout.Button("Actualizar", button))
                 Application.OpenURL(Coop.DownloadPage);
-            if (GUILayout.Button("Volver", button)) { Coop.Leave(); lobby = false; copiedAddress = ""; }
+            if (GUILayout.Button("Volver", button)) { Coop.Leave(); lobby = false; scroll = Vector2.zero; copiedAddress = ""; }
         }
         GUILayout.EndScrollView();
         GUILayout.EndArea();
