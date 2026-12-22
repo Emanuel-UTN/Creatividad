@@ -3,5 +3,6 @@
   "minimum": null,
   "web": "play-r3/",
   "windows": null,
-  "mac": null
+  "mac": null,
+  "rooms": "https://quimera-salas.quimera-rooms.workers.dev/"
 }
