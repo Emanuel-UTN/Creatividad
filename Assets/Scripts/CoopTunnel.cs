@@ -10,11 +10,20 @@ public static class CoopTunnel
     public static string Link { get; private set; }
     public static string Key { get; private set; }
     public static string Error { get; private set; }
+    static float startedAt;
+    public static int Remaining => Mathf.Max(0, Mathf.CeilToInt(30f - (Time.realtimeSinceStartup - startedAt)));
+    public static void CheckTimeout()
+    {
+        if (!Running || Error != null || (Link != null && Key != null) || Remaining > 0) return;
+        Stop();
+        Error = "El enlace público no respondió. La sala sigue abierta por LAN o Tailscale.";
+    }
     public static bool Running => process != null;
 
     public static void Start()
     {
         if (Running) return;
+        startedAt = Time.realtimeSinceStartup;
         Link = Key = Error = null;
         string root = Path.Combine(Application.streamingAssetsPath, "QuimeraTunnel");
         string suffix = Application.platform == RuntimePlatform.WindowsPlayer ||

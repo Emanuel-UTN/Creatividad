@@ -201,14 +201,24 @@ public class MenuUI : MonoBehaviour
                 if (Coop.Host)
                 {
 #if !UNITY_WEBGL || UNITY_EDITOR
-                    if (!string.IsNullOrEmpty(CoopTunnel.Link) && !string.IsNullOrEmpty(CoopTunnel.Key))
+                    CoopTunnel.CheckTimeout();
+                    if (CoopTunnel.Error == null && !string.IsNullOrEmpty(CoopTunnel.Link) && !string.IsNullOrEmpty(CoopTunnel.Key))
                     {
                         GUILayout.Label(CoopTunnel.Link, body);
                         GUILayout.Label("Clave " + CoopTunnel.Key, body);
                         if (GUILayout.Button("Copiar enlace y clave", button))
                             GUIUtility.systemCopyBuffer = CoopTunnel.Link + "\n" + CoopTunnel.Key;
                     }
-                    else GUILayout.Label(CoopTunnel.Error ?? "Activando conexión de Cloudflare. Puede demorar hasta 90 segundos…", body);
+                    else if (CoopTunnel.Error != null)
+                    {
+                        GUILayout.Label(CoopTunnel.Error, body);
+                        if (GUILayout.Button("Reintentar Internet", button))
+                        {
+                            CoopTunnel.Stop();
+                            CoopTunnel.Start();
+                        }
+                    }
+                    else GUILayout.Label("Verificando enlace · " + CoopTunnel.Remaining + " s", body);
 #endif
                     GUI.enabled = Coop.Count >= 2;
                     if (GUILayout.Button("Empezar partida", button)) Coop.Begin();
