@@ -52,21 +52,37 @@ public sealed class CoopAvatar : MonoBehaviour
 
     void Build(int id)
     {
-        Color[] colors = { new Color(0.85f, 0.48f, 0.18f), new Color(0.2f, 0.55f, 0.72f), new Color(0.55f, 0.43f, 0.7f), new Color(0.4f, 0.65f, 0.38f) };
-        suit = Material(colors[(id & int.MaxValue) % colors.Length]);
-        dark = Material(new Color(0.12f, 0.15f, 0.18f));
-        visor = Material(new Color(0.1f, 0.3f, 0.37f));
-        glow = Material(new Color(1f, 0.85f, 0.5f), 2f);
+
+        suit = Material(new Color(0.88f, 0.86f, 0.80f));
+        dark = Material(new Color(0.06f, 0.045f, 0.04f));
+        visor = Material(new Color(0.58f, 0.39f, 0.35f));
+        glow = Material(new Color(1f, 0.87f, 0.65f), 1f);
         figure = new GameObject("Figure").transform;
         figure.SetParent(transform, false);
-        Part("Body", PrimitiveType.Capsule, figure, new Vector3(0, 1.05f, 0), new Vector3(0.58f, 0.43f, 0.38f), suit);
-        Part("Helmet", PrimitiveType.Sphere, figure, new Vector3(0, 1.65f, 0), new Vector3(0.54f, 0.52f, 0.5f), suit);
-        Part("Visor", PrimitiveType.Sphere, figure, new Vector3(0, 1.65f, 0.21f), new Vector3(0.39f, 0.24f, 0.12f), visor);
-        lamp = Part("Lamp", PrimitiveType.Sphere, figure, new Vector3(0, 1.92f, 0.17f), new Vector3(0.14f, 0.1f, 0.12f), glow).gameObject;
-        leftArm = Limb("LeftArm", new Vector3(-0.37f, 1.3f, 0), suit);
-        rightArm = Limb("RightArm", new Vector3(0.37f, 1.3f, 0), suit);
-        leftLeg = Limb("LeftLeg", new Vector3(-0.16f, 0.65f, 0), dark);
-        rightLeg = Limb("RightLeg", new Vector3(0.16f, 0.65f, 0), dark);
+        // The network position is the center of the 2-unit CharacterController.
+        figure.localPosition = new Vector3(0f, -1f, 0f);
+        Part("Body", PrimitiveType.Sphere, figure, new Vector3(0, .72f, 0), new Vector3(.74f, .91f, .53f), suit);
+        Part("Head", PrimitiveType.Sphere, figure, new Vector3(0, 1.33f, .02f), new Vector3(.78f, .67f, .62f), suit);
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+            var ear = Part("Ear", PrimitiveType.Sphere, figure, new Vector3(sign*.42f, 1.57f, 0), new Vector3(.34f,.23f,.18f), suit);
+            ear.localRotation = Quaternion.Euler(0, 0, -sign*28);
+            var inner = Part("InnerEar", PrimitiveType.Sphere, figure, new Vector3(sign*.43f, 1.57f, .085f), new Vector3(.24f,.13f,.035f), visor);
+            inner.localRotation = Quaternion.Euler(0, 0, -sign*28);
+            var horn = Part("Horn", PrimitiveType.Capsule, figure, new Vector3(sign*.22f, 1.75f, -.02f), new Vector3(.09f,.19f,.09f), visor);
+            horn.localRotation = Quaternion.Euler(0, 0, -sign*16);
+            Part("Eye", PrimitiveType.Sphere, figure, new Vector3(sign*.17f, 1.37f, .303f), new Vector3(.17f,.18f,.09f), dark);
+            Part("EyeShine", PrimitiveType.Sphere, figure, new Vector3(sign*.15f, 1.41f, .347f), new Vector3(.035f,.035f,.018f), glow);
+            Part("Cheek", PrimitiveType.Sphere, figure, new Vector3(sign*.10f, 1.19f, .32f), new Vector3(.24f,.14f,.13f), suit);
+        }
+        Part("Nose", PrimitiveType.Sphere, figure, new Vector3(0, 1.23f, .405f), new Vector3(.10f,.065f,.045f), visor);
+        var tail = Part("Tail", PrimitiveType.Capsule, figure, new Vector3(.35f,.34f,-.36f), new Vector3(.23f,.35f,.23f), suit);
+        tail.localRotation = Quaternion.Euler(55,0,-45);
+        lamp = Part("Lamp", PrimitiveType.Sphere, figure, new Vector3(.26f,.79f,.30f), new Vector3(.09f,.09f,.09f), glow).gameObject;
+        leftArm = Limb("LeftArm", new Vector3(-.40f, 1.04f, 0), suit);
+        rightArm = Limb("RightArm", new Vector3(.40f, 1.04f, 0), suit);
+        leftLeg = Limb("LeftLeg", new Vector3(-.20f, .54f, 0), suit);
+        rightLeg = Limb("RightLeg", new Vector3(.20f, .54f, 0), suit);
         renderers = GetComponentsInChildren<Renderer>();
         target = transform.position;
     }
@@ -93,7 +109,7 @@ public sealed class CoopAvatar : MonoBehaviour
         leftLeg.localRotation = Quaternion.Euler(-swing, 0, 0);
         rightLeg.localRotation = Quaternion.Euler(swing, 0, 0);
         figure.localRotation = Quaternion.Slerp(figure.localRotation, Quaternion.Euler(down ? 80f : 0f, 0, 0), blend);
-        figure.localPosition = Vector3.Lerp(figure.localPosition, down ? new Vector3(0, 0.2f, 0) : Vector3.zero, blend);
+        figure.localPosition = Vector3.Lerp(figure.localPosition, down ? new Vector3(0, -0.8f, 0) : new Vector3(0, -1f, 0), blend);
         foreach (Renderer r in renderers) if (r != null) r.enabled = !hidden;
     }
 

@@ -49,7 +49,7 @@ public static class CoopTunnel
             };
             candidate.Exited += (_, __) =>
             {
-                if (process == candidate) Error = "El túnel se cerró. Volvé a crear la sala.";
+                if (process == candidate && string.IsNullOrEmpty(Error)) Error = "El túnel se cerró. Volvé a crear la sala.";
             };
             candidate.Start();
             candidate.BeginOutputReadLine();

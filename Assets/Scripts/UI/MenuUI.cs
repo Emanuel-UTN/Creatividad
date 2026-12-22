@@ -18,8 +18,6 @@ public class MenuUI : MonoBehaviour
     private float volume, sensitivity;
     private string copiedAddress = "";
     private string address = "";
-    private string inviteCode = "";
-    private bool manual;
     private string roomKey = "";
     private bool joinViaCloudflare = true;
     private string localAddresses = "No disponible";
@@ -134,7 +132,7 @@ public class MenuUI : MonoBehaviour
                     showVpnHelp = false;
                     Coop.Listen();
                 }
-                GUILayout.Label("Compartí el código con hasta tres amigos.", body);
+                GUILayout.Label("Compartí el enlace y la clave con hasta tres amigos.", body);
 
             }
             if (Coop.Host)
@@ -205,23 +203,12 @@ public class MenuUI : MonoBehaviour
 #if !UNITY_WEBGL || UNITY_EDITOR
                     if (!string.IsNullOrEmpty(CoopTunnel.Link) && !string.IsNullOrEmpty(CoopTunnel.Key))
                     {
-                        if (!string.IsNullOrEmpty(Coop.RoomCode))
-                        {
-                            GUILayout.Label(Coop.RoomCode, heading);
-                            if (GUILayout.Button("Copiar código", button))
-                                GUIUtility.systemCopyBuffer = Coop.RoomCode;
-                        }
-                        else GUILayout.Label(Coop.InviteStatus, body);
-                        if (GUILayout.Button(manual ? "Ocultar enlace" : "Invitar con enlace", button)) manual = !manual;
-                        if (manual)
-                        {
                         GUILayout.Label(CoopTunnel.Link, body);
                         GUILayout.Label("Clave " + CoopTunnel.Key, body);
                         if (GUILayout.Button("Copiar enlace y clave", button))
                             GUIUtility.systemCopyBuffer = CoopTunnel.Link + "\n" + CoopTunnel.Key;
-                        }
                     }
-                    else GUILayout.Label(CoopTunnel.Error ?? "Abriendo túnel de Cloudflare…", body);
+                    else GUILayout.Label(CoopTunnel.Error ?? "Activando conexión de Cloudflare. Puede demorar hasta 90 segundos…", body);
 #endif
                     GUI.enabled = Coop.Count >= 2;
                     if (GUILayout.Button("Empezar partida", button)) Coop.Begin();
@@ -241,22 +228,12 @@ public class MenuUI : MonoBehaviour
     }
     private void DrawInvite(GUIStyle button, GUIStyle body)
     {
-        if (!manual)
-        {
-            GUILayout.Label("Código de la sala", body);
-            inviteCode = GUILayout.TextField(inviteCode, 16, GUILayout.Height(38));
-            if (GUILayout.Button("Unirse con código", button)) Coop.JoinCode(inviteCode);
-        }
-        else
-        {
-            GUILayout.Label("Enlace de la sala", body);
-            address = GUILayout.TextField(address, 256, GUILayout.Height(32));
-            GUILayout.Label("Clave", body);
-            roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
-            if (GUILayout.Button("Unirse con enlace", button))
-                Coop.Join(address.Trim().Replace("https://", "wss://") + "|" + roomKey.Trim());
-        }
-        if (GUILayout.Button(manual ? "Usar código" : "Tengo enlace y clave", button)) manual = !manual;
+        GUILayout.Label("Enlace de la sala", body);
+        address = GUILayout.TextField(address, 256, GUILayout.Height(32));
+        GUILayout.Label("Clave", body);
+        roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
+        if (GUILayout.Button("Unirse con enlace", button))
+            Coop.Join(address.Trim().Replace("https://", "wss://") + "|" + roomKey.Trim());
     }
 
     private void QuitGame()

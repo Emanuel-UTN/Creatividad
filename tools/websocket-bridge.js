@@ -33,6 +33,10 @@ server.on('upgrade', (req, socket, head) => {
       if (op === 9) { frame(data, 10); continue; }
       if (op !== 1) return socket.destroy();
       if (!authenticated) {
+        if (process.env.QUIMERA_PROBE && data.toString() === process.env.QUIMERA_PROBE) {
+          frame(Buffer.from('@ready'));
+          return socket.end();
+        }
         const supplied = Buffer.from(data.toString()); const expected = Buffer.from(secret);
         if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return socket.destroy();
         authenticated = true; clearTimeout(timeout); tcp = net.createConnection({host:'127.0.0.1', port:27841});
@@ -48,7 +52,7 @@ server.on('upgrade', (req, socket, head) => {
         });
         tcp.on('error', () => socket.destroy()); tcp.on('close', () => socket.destroy());
       } else {
-        if (!tcp || tcp.connecting) return socket.destroy();
+        if (!tcp) return socket.destroy();
         const h = Buffer.alloc(4); h.writeUInt32BE(data.length); tcp.write(Buffer.concat([h, data]));
       }
     }

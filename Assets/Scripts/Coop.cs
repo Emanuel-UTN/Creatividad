@@ -66,7 +66,8 @@ public sealed partial class Coop : MonoBehaviour
     }
     public static void Listen(){ Open(true,null); }
     public static void Join(string ip){ Open(false,ip.Trim()); }
-    [Serializable] sealed class ReleaseInfo { public string minimum, rooms; }
+    [Serializable] sealed class ReleaseInfo { public string minimum; }
+    static int generation;
     bool checkingVersion;
     public static bool UpdateRequired { get; private set; }
     public const string DownloadPage = "https://emanuel-utn.github.io/Creatividad/";
@@ -85,9 +86,6 @@ public sealed partial class Coop : MonoBehaviour
                 ReleaseInfo release=null;
                 try { release=JsonUtility.FromJson<ReleaseInfo>(request.downloadHandler.text); }
                 catch(ArgumentException) { }
-                if (Uri.TryCreate(release?.rooms, UriKind.Absolute, out var service) &&
-                    service.Scheme == "https" && service.Host.StartsWith("quimera-salas.") &&
-                    service.Host.EndsWith(".workers.dev")) directory = service.AbsoluteUri;
                 if(Version.TryParse(release?.minimum,out var minimum) && Version.TryParse(Application.version,out var current))
                     UpdateRequired=current<minimum;
             }
@@ -95,8 +93,7 @@ public sealed partial class Coop : MonoBehaviour
         checkingVersion=false;
         if(UpdateRequired){ Status="Actualizá Quimera para jugar en equipo."; yield break; }
         if (session != generation) yield break;
-        if (!host && ip.StartsWith("#")) yield return ResolveCode(ip.Substring(1), session);
-        else OpenConnection(host,ip);
+        OpenConnection(host,ip);
     }
     static void OpenConnection(bool host,string ip){
         Leave();
@@ -114,7 +111,6 @@ public sealed partial class Coop : MonoBehaviour
             self.wire.Listen(Port);
 #if !UNITY_WEBGL || UNITY_EDITOR
             CoopTunnel.Start();
-            self.StartCoroutine(self.PublishCode(generation));
 #endif
             Status="Esperando al equipo";
         }else{
@@ -123,7 +119,7 @@ public sealed partial class Coop : MonoBehaviour
         }
     }
     public static void Leave(){
-        ForgetCode();
+        generation++;
         if(!self)return;
 #if !UNITY_WEBGL || UNITY_EDITOR
         CoopTunnel.Stop();
@@ -152,7 +148,7 @@ public sealed partial class Coop : MonoBehaviour
         self.Send(p); self.StartRound(p.n);
     }
     void StartRound(int seed){
-        ForgetCode();
+        generation++;
         Active=true; MazeGenerator.CoopSeed=seed;
         GameController.ResetRuntimeState();
         SceneManager.LoadScene("RandomMaze");
