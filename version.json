@@ -1,7 +1,7 @@
 {
-  "latest": null,
+  "latest": "0.1.0",
   "minimum": null,
-  "web": null,
+  "web": "play/",
   "windows": null,
   "mac": null
 }
