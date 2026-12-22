@@ -18,6 +18,8 @@ public class MenuUI : MonoBehaviour
     private float volume, sensitivity;
     private string copiedAddress = "";
     private string address = "";
+    private string inviteCode = "";
+    private bool manual;
     private string roomKey = "";
     private bool joinViaCloudflare = true;
     private string localAddresses = "No disponible";
@@ -126,13 +128,13 @@ public class MenuUI : MonoBehaviour
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (!Coop.Connected)
             {
-                if (GUILayout.Button("Crear sala · Cloudflare", button))
+                if (GUILayout.Button("Crear sala privada", button))
                 {
                     scroll = Vector2.zero;
                     showVpnHelp = false;
                     Coop.Listen();
                 }
-                GUILayout.Label("El enlace y la clave aparecerán cuando el túnel esté listo.", body);
+                GUILayout.Label("Compartí el código con hasta tres amigos.", body);
 
             }
             if (Coop.Host)
@@ -159,22 +161,11 @@ public class MenuUI : MonoBehaviour
             if (!Coop.Connected)
             {
                 #if UNITY_WEBGL && !UNITY_EDITOR
-                GUILayout.Label("Pedile al anfitrión el enlace de Cloudflare y la clave.", body);
-                GUILayout.Label("Enlace de la sala", body);
-                address = GUILayout.TextField(address, 256, GUILayout.Height(32));
-                GUILayout.Label("Clave de la sala", body);
-                roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
-                if (GUILayout.Button("Unirse a sala", button))
-                {
-                    string endpoint = address.Trim();
-                    if (endpoint.StartsWith("https://", System.StringComparison.OrdinalIgnoreCase))
-                        endpoint = "wss://" + endpoint.Substring(8);
-                    Coop.Join(endpoint + "|" + roomKey.Trim());
-                }
+                DrawInvite(button, body);
 #else
                 GUILayout.Space(8);
                 GUILayout.Label("Unirse a una sala", heading);
-                bool cloudflare = GUILayout.Toolbar(joinViaCloudflare ? 1 : 0, new[] { "LAN / Tailscale", "Cloudflare" }, GUILayout.Height(38)) == 1;
+                bool cloudflare = GUILayout.Toolbar(joinViaCloudflare ? 1 : 0, new[] { "LAN / Tailscale", "Internet" }, GUILayout.Height(38)) == 1;
                 if (cloudflare != joinViaCloudflare) { address = ""; joinViaCloudflare = cloudflare; }
                 if (!cloudflare)
                 {
@@ -195,15 +186,13 @@ public class MenuUI : MonoBehaviour
                         if (GUILayout.Button("Cómo invitar amigos", button)) Application.OpenURL("https://tailscale.com/docs/features/sharing/how-to/invite-any-user");
                     }
                 }
-                GUILayout.Label(cloudflare ? "Enlace de la sala" : "Dirección IPv4 del anfitrión", body);
-                address = GUILayout.TextField(address, 256, GUILayout.Height(32));
-                if (cloudflare)
+                if (cloudflare) DrawInvite(button, body);
+                else
                 {
-                    GUILayout.Label("Clave de la sala", body);
-                    roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
+                    GUILayout.Label("Dirección IPv4 del anfitrión", body);
+                    address = GUILayout.TextField(address, 64, GUILayout.Height(32));
+                    if (GUILayout.Button("Unirse a sala", button)) Coop.Join(address.Trim());
                 }
-                if (GUILayout.Button("Unirse a sala", button))
-                    Coop.Join(cloudflare ? address.Trim() + "|" + roomKey.Trim() : address.Trim());
 #endif
             }
             else
@@ -216,10 +205,21 @@ public class MenuUI : MonoBehaviour
 #if !UNITY_WEBGL || UNITY_EDITOR
                     if (!string.IsNullOrEmpty(CoopTunnel.Link) && !string.IsNullOrEmpty(CoopTunnel.Key))
                     {
+                        if (!string.IsNullOrEmpty(Coop.RoomCode))
+                        {
+                            GUILayout.Label(Coop.RoomCode, heading);
+                            if (GUILayout.Button("Copiar código", button))
+                                GUIUtility.systemCopyBuffer = Coop.RoomCode;
+                        }
+                        else GUILayout.Label(Coop.InviteStatus, body);
+                        if (GUILayout.Button(manual ? "Ocultar enlace" : "Invitar con enlace", button)) manual = !manual;
+                        if (manual)
+                        {
                         GUILayout.Label(CoopTunnel.Link, body);
                         GUILayout.Label("Clave " + CoopTunnel.Key, body);
                         if (GUILayout.Button("Copiar enlace y clave", button))
                             GUIUtility.systemCopyBuffer = CoopTunnel.Link + "\n" + CoopTunnel.Key;
+                        }
                     }
                     else GUILayout.Label(CoopTunnel.Error ?? "Abriendo túnel de Cloudflare…", body);
 #endif
@@ -239,6 +239,26 @@ public class MenuUI : MonoBehaviour
         GUILayout.EndScrollView();
         GUILayout.EndArea();
     }
+    private void DrawInvite(GUIStyle button, GUIStyle body)
+    {
+        if (!manual)
+        {
+            GUILayout.Label("Código de la sala", body);
+            inviteCode = GUILayout.TextField(inviteCode, 16, GUILayout.Height(38));
+            if (GUILayout.Button("Unirse con código", button)) Coop.JoinCode(inviteCode);
+        }
+        else
+        {
+            GUILayout.Label("Enlace de la sala", body);
+            address = GUILayout.TextField(address, 256, GUILayout.Height(32));
+            GUILayout.Label("Clave", body);
+            roomKey = GUILayout.TextField(roomKey, 128, GUILayout.Height(32));
+            if (GUILayout.Button("Unirse con enlace", button))
+                Coop.Join(address.Trim().Replace("https://", "wss://") + "|" + roomKey.Trim());
+        }
+        if (GUILayout.Button(manual ? "Usar código" : "Tengo enlace y clave", button)) manual = !manual;
+    }
+
     private void QuitGame()
     {
         Coop.Leave();

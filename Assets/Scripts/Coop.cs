@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-public sealed class Coop : MonoBehaviour
+public sealed partial class Coop : MonoBehaviour
 {
     const int Port=27841;
     static Coop self;
@@ -66,7 +66,7 @@ public sealed class Coop : MonoBehaviour
     }
     public static void Listen(){ Open(true,null); }
     public static void Join(string ip){ Open(false,ip.Trim()); }
-    [Serializable] sealed class ReleaseInfo { public string minimum; }
+    [Serializable] sealed class ReleaseInfo { public string minimum, rooms; }
     bool checkingVersion;
     public static bool UpdateRequired { get; private set; }
     public const string DownloadPage = "https://emanuel-utn.github.io/Creatividad/";
@@ -75,6 +75,7 @@ public sealed class Coop : MonoBehaviour
         self.StartCoroutine(self.CheckRelease(host, ip));
     }
     System.Collections.IEnumerator CheckRelease(bool host, string ip){
+        int session = generation;
         checkingVersion=true;
         Status="Comprobando versión…";
         using(var request=UnityEngine.Networking.UnityWebRequest.Get(DownloadPage+"version.json?t="+DateTime.UtcNow.Ticks)){
@@ -84,13 +85,18 @@ public sealed class Coop : MonoBehaviour
                 ReleaseInfo release=null;
                 try { release=JsonUtility.FromJson<ReleaseInfo>(request.downloadHandler.text); }
                 catch(ArgumentException) { }
+                if (Uri.TryCreate(release?.rooms, UriKind.Absolute, out var service) &&
+                    service.Scheme == "https" && service.Host.StartsWith("quimera-salas.") &&
+                    service.Host.EndsWith(".workers.dev")) directory = service.AbsoluteUri;
                 if(Version.TryParse(release?.minimum,out var minimum) && Version.TryParse(Application.version,out var current))
                     UpdateRequired=current<minimum;
             }
         }
         checkingVersion=false;
         if(UpdateRequired){ Status="Actualizá Quimera para jugar en equipo."; yield break; }
-        OpenConnection(host,ip);
+        if (session != generation) yield break;
+        if (!host && ip.StartsWith("#")) yield return ResolveCode(ip.Substring(1), session);
+        else OpenConnection(host,ip);
     }
     static void OpenConnection(bool host,string ip){
         Leave();
@@ -108,6 +114,7 @@ public sealed class Coop : MonoBehaviour
             self.wire.Listen(Port);
 #if !UNITY_WEBGL || UNITY_EDITOR
             CoopTunnel.Start();
+            self.StartCoroutine(self.PublishCode(generation));
 #endif
             Status="Esperando al equipo";
         }else{
@@ -116,6 +123,7 @@ public sealed class Coop : MonoBehaviour
         }
     }
     public static void Leave(){
+        ForgetCode();
         if(!self)return;
 #if !UNITY_WEBGL || UNITY_EDITOR
         CoopTunnel.Stop();
@@ -144,6 +152,7 @@ public sealed class Coop : MonoBehaviour
         self.Send(p); self.StartRound(p.n);
     }
     void StartRound(int seed){
+        ForgetCode();
         Active=true; MazeGenerator.CoopSeed=seed;
         GameController.ResetRuntimeState();
         SceneManager.LoadScene("RandomMaze");
