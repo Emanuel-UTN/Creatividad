@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto Quimera</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1718;color:#ecede5}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% 20%,#244b47,#0b1718 65%)}
+main{max-width:960px;margin:auto;padding:clamp(24px,6vw,80px) 24px}.label{color:#94c5b1;letter-spacing:.2em;text-transform:uppercase;font-size:.8rem}
+h1{font:700 clamp(3rem,9vw,6rem) Georgia,serif;line-height:.95;margin:.25em 0}p{color:#c4d0c9;line-height:1.6;max-width:650px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:40px}article{padding:24px;background:#102624e8;border:1px solid #3b5d51;border-radius:12px}h2{font-size:1.3rem}
+a{display:inline-block;padding:12px 20px;border-radius:6px;background:#bdd9bc;color:#10221e;text-decoration:none;font-weight:700}a[aria-disabled=true]{background:#34413e;color:#b8c5bd;pointer-events:none}small{display:block;color:#aebdb6;margin-top:12px}
+</style>
+</head>
+<body><main><div class="label">Exploración cooperativa</div><h1>Proyecto<br>Quimera</h1><p>Entrá al laberinto, encontrá las llaves y escapá junto a tu equipo.</p>
+<section class="cards">
+<article><h2>Jugar en la web</h2><p>Abrí el juego desde el navegador.</p><a id="web" aria-disabled="true">Próximamente</a><small>La versión web actualizada todavía no está publicada.</small></article>
+<article><h2>Descargar para Windows</h2><p>Instalá la versión para jugar desde tu computadora.</p><a id="windows" aria-disabled="true">Próximamente</a><small>La descarga actualizada todavía no está publicada.</small></article>
+<article><h2>Descargar para Mac</h2><p>Jugá desde tu computadora Mac.</p><a id="mac" aria-disabled="true">Próximamente</a><small>La descarga actualizada todavía no está publicada.</small></article>
+</section><p id="status" role="status">Consultando disponibilidad…</p></main>
+<script>
+(async()=>{try{const response=await fetch('version.json',{cache:'no-store'});if(!response.ok)throw Error();const v=await response.json();for(const id of ['web','windows','mac']){const url=v[id];if(url){const parsed=new URL(url,location.href);if(!['http:','https:'].includes(parsed.protocol))continue;const a=document.getElementById(id);a.href=parsed.href;a.textContent=id==='web'?'Jugar':'Descargar';a.removeAttribute('aria-disabled');a.nextElementSibling.textContent=v.latest?'Versión '+v.latest:'Disponible';}}document.getElementById('status').textContent=v.latest?'Versión disponible '+v.latest:'Aún no hay una versión publicada.'}catch(e){document.getElementById('status').textContent='No se pudo consultar la disponibilidad. Volvé a intentarlo más tarde.'}})();
+</script></body></html>
