@@ -21,6 +21,12 @@ public class BioTerminal : PuzzleObject
 
     public override void Interact()
     {
+        if (Coop.Active) CoopPuzzle.Request("bio", transform);
+        else ApplyCoop();
+    }
+
+    public void ApplyCoop()
+    {
         if (isCompleted || PlayerController.playerController.CurrentSampleType == null)
             return;
         

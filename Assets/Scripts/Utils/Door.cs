@@ -96,6 +96,7 @@ public class Door : MonoBehaviour
                 return;
             }
                 
+            if (Coop.Active) { CoopPuzzle.Request("door", transform); return; }
             locks[unlockedLocks].GetComponent<Collider>().enabled = true;
             locks[unlockedLocks].GetComponent<Rigidbody>().useGravity = true;
             unlockedLocks++;
@@ -105,6 +106,17 @@ public class Door : MonoBehaviour
         if (unlockedLocks >= lockCount)
             // All locks are unlocked, open the door
             OpenDoor();
+    }
+
+    public void ApplyRemoteUnlock(bool spendKey)
+    {
+        if (!isInitialized) Initiate(lockCount);
+        if (locks == null || unlockedLocks >= locks.Length) return;
+        locks[unlockedLocks].GetComponent<Collider>().enabled = true;
+        locks[unlockedLocks].GetComponent<Rigidbody>().useGravity = true;
+        unlockedLocks++;
+        if (spendKey) PlayerController.playerController.KeyCount--;
+        if (unlockedLocks >= lockCount) OpenDoor();
     }
 
     public void OpenDoor() {

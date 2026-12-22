@@ -73,6 +73,12 @@ public class TerminalNode : PuzzleObject
 
     public override void Interact()
     {
+        if (Coop.Active) CoopPuzzle.Request("node", transform);
+        else ApplyCoop();
+    }
+
+    public void ApplyCoop()
+    {
         if (isActivated || puzzle == null || isCompleted)
             return;
 

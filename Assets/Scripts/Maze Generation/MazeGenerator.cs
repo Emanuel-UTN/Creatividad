@@ -5,6 +5,7 @@ using UnityEngine;
 [RequireComponent(typeof(PuzzleManager))]
 public class MazeGenerator : MonoBehaviour
 {
+    public static int? CoopSeed;
     private static readonly Vector2Int[] NeighborDirections =
     {
         new Vector2Int(0, 1),
@@ -47,6 +48,12 @@ public class MazeGenerator : MonoBehaviour
         if (cellPrefab == null)
             return;
         
+        Random.State previousRandomState = Random.state;
+        if (CoopSeed.HasValue)
+            Random.InitState(CoopSeed.Value);
+
+        try
+        {
         MazeController.CellSize = cellSize;
         GenerateMaze();
         spawnUtils = GetComponent<SpawnUtils>();
@@ -67,6 +74,12 @@ public class MazeGenerator : MonoBehaviour
             fogManager = gameObject.AddComponent<FogManager>();
         }
         fogManager.InitializeFog();
+        }
+        finally
+        {
+            if (CoopSeed.HasValue)
+                Random.state = previousRandomState;
+        }
     }
 
     void GenerateMaze()

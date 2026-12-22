@@ -54,6 +54,7 @@ public class GameController : MonoBehaviour
 
         audioManager.SetPlayer(player.transform);
         audioManager.SetEnemy(enemy.transform);
+        Coop.Spawn(this);
     }
 
     void Update()
@@ -67,6 +68,7 @@ public class GameController : MonoBehaviour
     }
 
     public void PlayerWin(){
+        if (Coop.Active) { Coop.ExitZone(true); return; }
         Debug.Log("¡Has ganado!");
         audioManager.PlayerWon();
         ResetRuntimeState();
@@ -88,6 +90,7 @@ public class GameController : MonoBehaviour
             return;
 
         float distance = (alertRadius == 0f) ? Vector3.Distance(enemy.transform.position, position) : alertRadius;
+        Coop.Noise(position, distance);
         OnNoiseEmitted?.Invoke(position, distance);
     }
 

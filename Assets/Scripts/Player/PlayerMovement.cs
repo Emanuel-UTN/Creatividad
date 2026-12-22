@@ -68,6 +68,7 @@ public class PlayerMovement : MonoBehaviour
     private float hiddenBaseYaw;
     private bool isGrounded;
     private bool movementLocked;
+    private bool appliedCrouch;
     private bool isMoving;
     private bool isSprinting;
     private bool isCrouching;
@@ -118,7 +119,7 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || Coop.Frozen)
             return;
 
         // Re-lock cursor on click in WebGL/Browser if it gets unlocked during gameplay
@@ -212,8 +213,9 @@ public class PlayerMovement : MonoBehaviour
 
     private void UpdateCrouchPose()
     {
-        if (controller == null)
+        if (controller == null || appliedCrouch == isCrouching)
             return;
+        appliedCrouch = isCrouching;
 
         if (!isCrouching)
         {
@@ -306,6 +308,7 @@ public class PlayerMovement : MonoBehaviour
             if (isCrouching)
                 bobAmount *= 0.5f;
 
+            bobAmount *= 0.45f;
             bobOffset.y = Mathf.Sin(bobTimer) * bobAmount;
             bobOffset.x = Mathf.Cos(bobTimer * 0.5f) * bobAmount * 0.5f;
         }
@@ -329,7 +332,7 @@ public class PlayerMovement : MonoBehaviour
         }
         else
         {
-            cameraPivot.localPosition = Vector3.Lerp(cameraPivot.localPosition, targetPos, dt * shakeSpeed);
+            cameraPivot.localPosition = Vector3.Lerp(cameraPivot.localPosition, targetPos, 1f - Mathf.Exp(-dt * shakeSpeed));
         }
     }
 

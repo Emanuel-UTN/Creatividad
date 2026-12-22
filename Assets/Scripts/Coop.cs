@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+public sealed class Coop : MonoBehaviour
+{
+    const int Port=27841;
+    static Coop self;
+    CoopWire wire;
+    public static bool Connected => self && self.wire!=null;
+    public static bool Host {get; private set;}
+    public static int Id {get; private set;}
+    public static int Count => Connected ? self.members.Count : 0;
+    public static string Status {get; private set;}="";
+    public static bool Active {get; private set;}
+    public static bool Frozen => Active && (!self.ready || self.end!="" || self.members[Id].hp<=0);
+    [Serializable] class Packet {
+        public string op,data;
+        public int id,n;
+        public Vector3 pos,enemy;
+        public float yaw,rotation,radius;
+        public bool lamp,hidden;
+    }
+    class Member {
+        public int hp=100;
+        public bool exited,hidden,loaded;
+        public CoopAvatar avatar;
+        public Transform body;
+    }
+    readonly Dictionary<int,Member> members=new Dictionary<int,Member>();
+    readonly Transform[] targets = new Transform[4];
+    Transform[] LivingTargets(){
+        int n=0;
+        if(ready)foreach(var m in members.Values)if(m.body && m.hp>0 && !m.hidden)targets[n++]=m.body;
+        Array.Clear(targets,n,4-n);
+        return targets;
+    }
+    string end="";
+    bool ready;
+    float nextSend,nextPing,progress;
+    int assisting=-1;
+    Vector3 enemyPos;
+    float enemyYaw;
+    bool enemySeen;
+    GameController game;
+    PlayerController local;
+    Light lamp;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Init(){
+        if(self)return;
+        self=new GameObject("Equipo").AddComponent<Coop>();
+        DontDestroyOnLoad(self.gameObject);
+        Application.runInBackground=true;
+        SceneManager.sceneLoaded+=self.Loaded;
+    }
+    void Loaded(Scene s,LoadSceneMode mode){
+        if(s.name=="Menu Scene" && Active) Leave();
+    }
+    void OnDestroy(){
+        SceneManager.sceneLoaded-=Loaded;
+        if(self==this) Leave();
+    }
+    public static void Listen(){ Open(true,null); }
+    public static void Join(string ip){ Open(false,ip.Trim()); }
+    static void Open(bool host,string ip){
+        Leave();
+        if(!host && (!System.Net.IPAddress.TryParse(ip,out var address) || address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)){
+            Status="Ingresá la dirección IPv4 del anfitrión.";return;
+        }
+        Host=host;
+        self.wire=new CoopWire();
+        if(host){
+            self.members[0]=new Member();
+            self.wire.Listen(Port);
+            Status="Esperando al equipo";
+        }else{
+            Status="Conectando…";
+            self.wire.Connect(ip,Port);
+        }
+    }
+    public static void Leave(){
+        if(!self)return;
+        self.wire?.Dispose(); self.wire=null;
+        self.members.Clear();
+        self.end=""; self.ready=false; self.enemySeen=false;
+        self.assisting=-1;self.progress=0;
+        Active=Host=false; Id=0; Status="";
+        MazeGenerator.CoopSeed=null;
+        EnemyController.CoopTargets=null; EnemyController.CoopHit=null;
+        CoopPuzzle.ResetSession();
+    }
+    void Send(Packet p,int only=-1){
+        string json=JsonUtility.ToJson(p);
+        if(!Host)wire.Send(0,json);
+        else foreach(int i in members.Keys) if(i!=0 && (only<0 || only==i))wire.Send(i,json);
+    }
+    void Roster(){
+        foreach(int i in members.Keys)if(i!=0)
+            Send(new Packet{op="room",id=i,n=members.Keys.Sum(k=>1<<k)},i);
+    }
+    public static void Begin(){
+        if(!Host || Active || Count<2)return;
+        var p=new Packet{op="start",n=Guid.NewGuid().GetHashCode()};
+        self.Send(p); self.StartRound(p.n);
+    }
+    void StartRound(int seed){
+        Active=true; MazeGenerator.CoopSeed=seed;
+        GameController.ResetRuntimeState();
+        SceneManager.LoadScene("RandomMaze");
+    }
+    public static void Spawn(GameController g){
+        if(!Active)return;
+        self.game=g;
+        self.local=g.player.GetComponent<PlayerController>();
+        self.lamp=g.player.GetComponent<PlayerFlashlightController>()?.flashlight;
+        self.members[Id].body=g.player.transform;
+        if(Host){
+            EnemyController.CoopTargets=self.LivingTargets;
+            EnemyController.CoopHit=(t,d)=>{
+                foreach(var item in self.members)if(item.Value.body==t)self.Health(item.Key,Math.Max(0,item.Value.hp-d));
+            };
+        }else{
+            foreach(var b in g.enemy.GetComponentsInChildren<MonoBehaviour>())
+                if(b is EnemyBehaviour || b is Movement)b.enabled=false;
+            foreach(var a in g.enemy.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>())a.enabled=false;
+        }
+        self.StartCoroutine(self.AfterSpawn());
+    }
+    System.Collections.IEnumerator AfterSpawn(){
+        yield return null;
+        if(!Active || !game)yield break;
+        foreach(var kv in members)if(kv.Key!=Id){
+            var a=CoopAvatar.Create(kv.Key);
+            a.transform.position=local.transform.position;
+            kv.Value.avatar=a; kv.Value.body=a.transform;
+        }
+        CoopPuzzle.IndexScene();
+        members[Id].loaded=true;
+        if(!Host)Send(new Packet{op="loaded"});
+        else CheckReady();
+    }
+    void CheckReady(){
+        if(ready || !members.Values.All(m=>m.loaded))return;
+        ready=true; Send(new Packet{op="go"});
+    }
+    public static void SendEvent(string payload){ if(Active)self.Send(new Packet{op="event",data=payload,id=Id}); }
+    public static void Noise(Vector3 pos,float radius){
+        if(Active && !Host && self.ready)self.Send(new Packet{op="sound",pos=pos,radius=radius});
+    }
+    public static void ExitZone(bool inside){
+        if(!Active || !self.ready)return;
+        var p=new Packet{op="exit",id=Id,n=inside?1:0};
+        if(Host)self.ApplyExit(p);
+        else self.Send(p);
+    }
+    void ApplyExit(Packet p){
+        members[p.id].exited=p.n==1;
+        if(Host)Send(p);
+    }
+    void Health(int i,int hp){
+        if(end!="")return;
+        if(Host)Send(new Packet{op="hp",id=i,n=hp});
+        members[i].hp=hp;
+        if(i==Id && local)local.GetComponent<PlayerHealth>().SyncHealth(hp);
+    }
+    void Finish(string text){
+        if(end!="")return;
+        end=text;
+        if(Host)Send(new Packet{op="end",data=text});
+        Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+    }
+    void Receive(int peer,string raw){
+        if(wire==null)return;
+        if(raw.StartsWith("@error") || (!Host && raw=="@close")){
+            if(Active)Finish("Se perdió la conexión con el anfitrión");
+            else{ Leave(); Status="Sin conexión. Revisá la IP y la red."; }
+            return;
+        }
+        if(raw=="@open"){
+            if(Host){
+                if(Active){wire.Drop(peer);return;}
+                members[peer]=new Member();Roster();
+            }
+            return;
+        }
+        if(raw=="@close"){
+            if(!members.TryGetValue(peer,out var gone))return;
+            if(gone.avatar)Destroy(gone.avatar.gameObject);
+            members.Remove(peer);
+            if(!Active)Roster();
+            else{Send(new Packet{op="left",id=peer}); CheckReady();}
+            return;
+        }
+        if(raw=="ping")return;
+        Packet p;
+        try{p=JsonUtility.FromJson<Packet>(raw);}catch(ArgumentException){return;}
+        if(p==null)return;
+        if(!Host && !Active){
+            if(p.op=="room" && p.id>=1 && p.id<=3){
+                Id=p.id; members.Clear();
+                for(int i=0;i<4;i++)if((p.n&(1<<i))!=0)members[i]=new Member();
+                Status="Conectado · Esperando al anfitrión";
+            }else if(p.op=="start" && members.ContainsKey(Id)) StartRound(p.n);
+            return;
+        }
+        if(!Active || end!="")return;
+        if(Host)p.id=peer;
+        if(!members.TryGetValue(p.id,out var m))return;
+        if(Host){
+            if(p.op=="loaded"){m.loaded=true;CheckReady();return;}
+            if(!ready)return;
+            if(p.op=="sound"){ game.AlertEnemy(p.pos,Mathf.Clamp(p.radius,0,100));return; }
+            if(p.op=="revive"){
+                if(m.hp>0 && members.TryGetValue(p.n,out var victim) && victim.hp==0 && Near(m,victim))Health(p.n,50);
+                return;
+            }
+            if(p.op=="event"){
+                if(p.data==null || !p.data.StartsWith("puzzle-request|") || m.hp<=0)return;
+                var fields=p.data.Split('|');
+                if(fields.Length!=4 || fields[2]!=peer.ToString())return;
+            }
+            if(p.op!="pose" && p.op!="exit" && p.op!="event")return;
+        }
+        switch(p.op){
+            case "go": ready=true;break;
+            case "left": if(m.avatar)Destroy(m.avatar.gameObject);members.Remove(p.id);break;
+            case "hp": Health(p.id,p.n);break;
+            case "exit": ApplyExit(p);break;
+            case "event": CoopPuzzle.Receive(p.data);break;
+            case "end": Finish(p.data);break;
+            case "pose":
+                if(p.id==Id || !m.avatar || !(p.pos.sqrMagnitude<1e9f))return;
+                m.hidden=p.hidden;
+                m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden);
+                if(Host)Send(p);
+                if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;}
+                break;
+        }
+    }
+    bool Near(Member a,Member b)=>a.body && b.body && Vector3.Distance(a.body.position,b.body.position)<2.6f;
+    void Update(){
+        if(wire==null)return;
+        wire.Poll(Receive);
+        if(wire==null)return;
+        if(Time.unscaledTime>=nextPing){
+            nextPing=Time.unscaledTime+3;
+            if(Host){foreach(int i in members.Keys)if(i!=0)wire.Send(i,"ping");}
+            else wire.Send(0,"ping");
+        }
+        if(!Active || !ready || !local || end!="")return;
+        var me=members[Id];
+        me.hidden=local.IsHidden;
+        if(Time.unscaledTime>=nextSend){
+            nextSend=Time.unscaledTime+.05f;
+            Send(new Packet{op="pose",id=Id,pos=local.transform.position,yaw=local.transform.eulerAngles.y,
+                hidden=me.hidden,lamp=lamp && lamp.isActiveAndEnabled && lamp.intensity>0,
+                enemy=game.enemy.transform.position,rotation=game.enemy.transform.eulerAngles.y});
+        }
+        if(!Host && enemySeen){
+            var e=game.enemy.transform;
+            e.position=Vector3.Lerp(e.position,enemyPos,Time.deltaTime*18);
+            e.rotation=Quaternion.Slerp(e.rotation,Quaternion.Euler(0,enemyYaw,0),Time.deltaTime*18);
+        }
+        if(Host){
+            bool down=true,escaped=true;
+            foreach(var member in members.Values){
+                if(member.hp>0)down=false;
+                if(!member.exited || member.hp<=0)escaped=false;
+            }
+            if(down)Finish("Todo el equipo cayó");
+            else if(escaped)Finish("¡Escaparon juntos!");
+        }
+        int target=-1;
+        if(me.hp>0 && !GameController.IsPaused)
+            foreach(var kv in members)if(kv.Value.hp==0 && Near(me,kv.Value)){target=kv.Key;break;}
+        if(target!=assisting){progress=0;assisting=target;}
+        if(target<0 || Keyboard.current==null || !Keyboard.current.rKey.isPressed)progress=0;
+        else if((progress+=Time.deltaTime)>=2){
+            if(Host)Health(target,50);else Send(new Packet{op="revive",n=target});
+            progress=0;
+        }
+    }
+    void OnGUI(){
+        if(!Active)return;
+        GUI.depth=-1500;
+        float x=Screen.width/2f;
+        var style=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter,fontSize=16};
+        if(end!=""){
+            GUI.Box(new Rect(x-190,Screen.height/2-70,380,130),end+"\n\n",style);
+            if(GUI.Button(new Rect(x-105,Screen.height/2+5,210,40),"Volver al menú")){
+                Leave();GameController.ResetRuntimeState();SceneManager.LoadScene("Menu Scene");
+            }
+            return;
+        }
+        string msg=!ready?"Esperando al equipo…":Frozen?"Caíste · Un compañero puede reanimarte":
+            assisting>=0?"Mantené R para reanimar · "+(int)(progress*50)+"%":
+            "Equipo "+Count+"   ·   En la salida "+members.Values.Count(m=>m.exited)+"/"+Count+"   ·   Caídos "+members.Values.Count(m=>m.hp==0);
+        GUI.Box(new Rect(x-210,12,420,36),msg,style);
+        if(ready && !Frozen){
+            int row=0;
+            foreach(var pair in members){
+                var friend=pair.Value;
+                if(pair.Key==Id || !friend.body)continue;
+                int distance=Mathf.RoundToInt(Vector3.Distance(friend.body.position,local.transform.position));
+                string state=friend.hp==0?"Caído":friend.exited?"Salida":friend.hp+" PV";
+                GUI.Box(new Rect(12,58+row++*31,205,29),"J"+(pair.Key+1)+"   ·   "+state+"   ·   "+distance+" m",style);
+            }
+        }
+    }
+}

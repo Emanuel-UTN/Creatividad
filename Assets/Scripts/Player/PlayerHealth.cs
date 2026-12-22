@@ -30,6 +30,12 @@ public class PlayerHealth : MonoBehaviour
         
     }
 
+    public void SyncHealth(int health)
+    {
+        currentHealth = health;
+        if (lowHealthEffects != null) lowHealthEffects.SetHealth(currentHealth, maxHealth);
+    }
+
     private void Die()
     {
         // Handle player death (e.g., play animation, reload scene, etc.)

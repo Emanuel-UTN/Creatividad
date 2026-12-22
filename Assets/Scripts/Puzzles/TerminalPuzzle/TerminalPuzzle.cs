@@ -51,9 +51,12 @@ public class TerminalPuzzle : PuzzleBase
         if (terminalsToActivate != null && terminalsToActivate.Count > 0)
             terminalsToActivate.ForEach(node => node.IsToActivate = false);
 
+        var rng=Random.state;
+        if (Coop.Active) Random.InitState(MazeGenerator.CoopSeed.Value);
         Shuffle(terminalNodes);
         terminalsToActivate = terminalNodes.GetRange(0, numberOfTerminalsToActivate);
         Shuffle(terminalsToActivate);
+        if (Coop.Active) Random.state=rng;
         currentActivatedNode = -1;
 
         return terminalsToActivate;

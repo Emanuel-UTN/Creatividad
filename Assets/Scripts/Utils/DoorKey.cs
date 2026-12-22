@@ -10,6 +10,7 @@ public class DoorKey : MonoBehaviour
     void Start()
     {
         initialPosition = transform.localPosition;
+        if (Coop.Active) CoopPuzzle.Register(transform);
     }
 
     // Update is called once per frame
@@ -19,12 +20,18 @@ public class DoorKey : MonoBehaviour
         transform.localPosition = initialPosition + Vector3.up * Mathf.Sin(Time.time * frequency) * amplitude;
     }
 
+    public void Collect()
+    {
+        PlayerController.playerController.KeyCount++;
+        Destroy(gameObject);
+    }
+
     public void OnTriggerEnter(Collider other)
     {
         if (other.CompareTag("Player"))
         {
-            PlayerController.playerController.KeyCount++;
-            Destroy(gameObject);
+            if (Coop.Active) { CoopPuzzle.Request("key", transform); return; }
+            Collect();
         }
     }
 }

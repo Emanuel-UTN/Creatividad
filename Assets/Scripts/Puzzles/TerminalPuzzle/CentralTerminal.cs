@@ -27,6 +27,12 @@ public class CentralTerminal : PuzzleObject
 
     public override void Interact()
     {
+        if (Coop.Active) CoopPuzzle.Request("terminal", transform);
+        else ApplyCoop();
+    }
+
+    public void ApplyCoop()
+    {
         if (puzzle == null || isCompleted)
             return;
 

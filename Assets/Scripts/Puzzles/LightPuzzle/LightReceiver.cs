@@ -84,11 +84,12 @@ public class LightReceiver : MonoBehaviour
         lastLightTime = Time.time;
 
         if (currentLightTime >= requiredLightTime)
-            Activate();
+            { if (Coop.Active) CoopPuzzle.Request("light", transform); else ApplyCoop(); }
     }
 
-    void Activate()
+    public void ApplyCoop()
     {
+        if (activated) return;
         activated = true;
 
         Debug.Log("Receptor de luz activado!");

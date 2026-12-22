@@ -113,7 +113,7 @@ public class EnemyBehaviour : MonoBehaviour
             return;
         }
 
-        bool seesPlayer = CanSeePlayer();
+        bool seesPlayer = EnemyController.CoopTargets != null ? SelectVisibleCoopTarget() : CanSeePlayer();
         UpdateDetectionState(seesPlayer);
 
         bool runningWithStamina = state == EnemyState.Chase
@@ -239,6 +239,26 @@ public class EnemyBehaviour : MonoBehaviour
         return baseWalkSpeed * Mathf.Max(1f, runSpeedMultiplier);
     }
 
+    private bool SelectVisibleCoopTarget()
+    {
+        Transform original = player;
+        Transform best = null;
+        float bestDistance = float.PositiveInfinity;
+        foreach (Transform target in EnemyController.CoopTargets() ?? System.Array.Empty<Transform>())
+        {
+            if (target == null) continue;
+            player = target;
+            playerController = target.GetComponent<PlayerController>();
+            if (!CanSeePlayer()) continue;
+            float distance = (target.position - transform.position).sqrMagnitude;
+            if (distance < bestDistance) { best = target; bestDistance = distance; }
+        }
+        player = best != null ? best : original;
+        playerController = player != null ? player.GetComponent<PlayerController>() : null;
+        playerMovement = player != null ? player.GetComponent<PlayerMovement>() : null;
+        return best != null;
+    }
+
     private bool CanSeePlayer()
     {
         if (player == null)
@@ -247,7 +267,7 @@ public class EnemyBehaviour : MonoBehaviour
         if (playerController != null && playerController.IsHidden)
             return false;
 
-        return CanSeeWorldPosition(player.position);
+        return CanSeeWorldPosition(player.position + (player.GetComponent<CoopAvatar>() ? Vector3.up * 0.6f : Vector3.zero));
     }
 
     public bool CanSeeWorldPosition(Vector3 worldPosition)
@@ -266,7 +286,7 @@ public class EnemyBehaviour : MonoBehaviour
         if (Physics.Raycast(origin, toTarget.normalized, out RaycastHit hit, distance, visionMask, QueryTriggerInteraction.Ignore))
             return hit.transform == player || hit.transform.IsChildOf(player);
 
-        return false;
+        return EnemyController.CoopTargets != null && player && player.GetComponent<CoopAvatar>() != null;
     }
 
     private void TryAssignPlayer()

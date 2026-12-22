@@ -151,12 +151,12 @@ public class Valve : PuzzleObject
         lastInteractionTime = Time.time;
 
         if (currentInteractionTime >= requiredInteractionTime)
-            Activate();
+            { if (Coop.Active) CoopPuzzle.Request("valve", transform); else ApplyCoop(); }
     }
 
-    void Activate()
+    public void ApplyCoop()
     {
-        if (puzzle == null) return;
+        if (puzzle == null || activated) return;
         activated = true;
         StopTurningSound();
         turningAudioPlaying = false;

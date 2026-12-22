@@ -20,6 +20,13 @@ public class PowerSwitch : PuzzleObject
         if (activated)
             return;
 
+        if (Coop.Active) { CoopPuzzle.Request("switch", transform); return; }
+        ApplyCoop();
+    }
+
+    public void ApplyCoop()
+    {
+        if (activated) return;
         activated = true;
         Debug.Log("Power switch activated!");
 

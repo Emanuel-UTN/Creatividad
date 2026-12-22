@@ -11,6 +11,7 @@ public enum SampleType
 public class BioSample : PuzzleObject
 {
     private SampleType sampleType;
+    public SampleType Kind => sampleType;
     private SamplePuzzle puzzle;
 
     public Material[] sampleMaterials = new Material[4];
@@ -27,6 +28,12 @@ public class BioSample : PuzzleObject
 
     public override void Interact()
     {
+        if (Coop.Active) CoopPuzzle.Request("sample", transform);
+        else ApplyCoop();
+    }
+
+    public void ApplyCoop()
+    {
         PlayerController player = PlayerController.playerController;
         if (player == null)
             return;
@@ -41,6 +48,7 @@ public class BioSample : PuzzleObject
             {
                 // Instanciar la muestra vieja un poco delante del jugador
                 Vector3 dropPosition = player.transform.position + player.transform.forward * 0.8f;
+                if (Coop.Active) dropPosition = transform.position;
                 dropPosition.y = transform.position.y; // Mantener la altura original del suelo de la muestra
 
                 GameObject droppedObj = Instantiate(puzzle.samplePrefab, dropPosition, Quaternion.identity, puzzle.transform);
@@ -50,6 +58,7 @@ public class BioSample : PuzzleObject
                     droppedSample.Initialize(oldSampleType, puzzle);
                     // Forzar posición exacta después de inicializar (evita el desplazamiento de Initialize)
                     droppedObj.transform.position = dropPosition;
+                    if(Coop.Active) CoopPuzzle.Register(droppedObj.transform);
                 }
             }
         }

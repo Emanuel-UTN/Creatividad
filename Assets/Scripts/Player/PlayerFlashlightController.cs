@@ -72,7 +72,7 @@ public class PlayerFlashlightController : MonoBehaviour
 
     void Update()
     {
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || Coop.Frozen)
             return;
 
         UpdateEnemyReference();
@@ -130,7 +130,7 @@ public class PlayerFlashlightController : MonoBehaviour
 
     private void OnToggleFlashlightPerformed(InputAction.CallbackContext context)
     {
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || Coop.Frozen)
             return;
 
         ToggleFlashlight();
@@ -138,7 +138,7 @@ public class PlayerFlashlightController : MonoBehaviour
 
     private void OnFlashBoostStarted(InputAction.CallbackContext context)
     {
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || Coop.Frozen)
             return;
 
         isBoostingFlashlight = true;
@@ -147,7 +147,7 @@ public class PlayerFlashlightController : MonoBehaviour
 
     private void OnFlashBoostCanceled(InputAction.CallbackContext context)
     {
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || Coop.Frozen)
             return;
 
         isBoostingFlashlight = false;

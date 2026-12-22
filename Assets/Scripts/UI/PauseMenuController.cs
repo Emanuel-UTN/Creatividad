@@ -136,7 +136,7 @@ public class PauseMenuController : MonoBehaviour
     private void PauseGame()
     {
         GameController.SetPaused(true);
-        Time.timeScale = 0f;
+        Time.timeScale = Coop.Active ? 1f : 0f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }

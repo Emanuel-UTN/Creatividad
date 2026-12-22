@@ -4,6 +4,8 @@ using UnityEngine;
  [RequireComponent(typeof(Movement))]
 public class EnemyController : MonoBehaviour
 {
+    public static System.Func<Transform[]> CoopTargets;
+    public static System.Action<Transform, int> CoopHit;
     public Animator animator;
     [SerializeField] private string walkingBoolName = "IsWalking";
     [SerializeField] private string runningBoolName = "IsRunning";
@@ -69,6 +71,23 @@ public class EnemyController : MonoBehaviour
 
     public void TryAttack()
     {
+        if (CoopTargets != null)
+        {
+            Transform closest = null;
+            float distance = attackRange * attackRange;
+            foreach (Transform target in CoopTargets() ?? System.Array.Empty<Transform>())
+            {
+                if (target == null) continue;
+                float d = (target.position - transform.position).sqrMagnitude;
+                if (d <= distance) { distance = d; closest = target; }
+            }
+            if (closest != null && CoopHit != null && Time.time - lastAttackTime >= attackCooldown)
+            {
+                CoopHit(closest, Mathf.RoundToInt(attackDamage));
+                lastAttackTime = Time.time;
+            }
+            return;
+        }
         PlayerController player = PlayerController.playerController;
         if (player == null)
             return;

@@ -96,7 +96,7 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || Coop.Frozen)
             return;
         
         if (CanInteractWithPuzzleObject(out RaycastHit hit) && hit.collider != null)
