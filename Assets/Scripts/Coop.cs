@@ -66,11 +66,41 @@ public sealed class Coop : MonoBehaviour
     }
     public static void Listen(){ Open(true,null); }
     public static void Join(string ip){ Open(false,ip.Trim()); }
+    [Serializable] sealed class ReleaseInfo { public string minimum; }
+    bool checkingVersion;
+    public static bool UpdateRequired { get; private set; }
+    public const string DownloadPage = "https://emanuel-utn.github.io/Creatividad/";
     static void Open(bool host,string ip){
+        if(!self || self.checkingVersion) return;
+        self.StartCoroutine(self.CheckRelease(host, ip));
+    }
+    System.Collections.IEnumerator CheckRelease(bool host, string ip){
+        checkingVersion=true;
+        Status="Comprobando versión…";
+        using(var request=UnityEngine.Networking.UnityWebRequest.Get(DownloadPage+"version.json?t="+DateTime.UtcNow.Ticks)){
+            request.timeout=7;
+            yield return request.SendWebRequest();
+            if(request.result==UnityEngine.Networking.UnityWebRequest.Result.Success){
+                ReleaseInfo release=null;
+                try { release=JsonUtility.FromJson<ReleaseInfo>(request.downloadHandler.text); }
+                catch(ArgumentException) { }
+                if(Version.TryParse(release?.minimum,out var minimum) && Version.TryParse(Application.version,out var current))
+                    UpdateRequired=current<minimum;
+            }
+        }
+        checkingVersion=false;
+        if(UpdateRequired){ Status="Actualizá Quimera para jugar en equipo."; yield break; }
+        OpenConnection(host,ip);
+    }
+    static void OpenConnection(bool host,string ip){
         Leave();
+        #if !UNITY_WEBGL || UNITY_EDITOR
         if(!host && (!System.Net.IPAddress.TryParse(ip,out var address) || address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)){
             Status="Ingresá la dirección IPv4 del anfitrión.";return;
         }
+#else
+        if(host || !ip.StartsWith("wss://") || !ip.Contains("|")){ Status="Ingresá wss://dirección|clave"; return; }
+#endif
         Host=host;
         self.wire=new CoopWire();
         if(host){
@@ -278,7 +308,7 @@ public sealed class Coop : MonoBehaviour
         if(me.hp>0 && !GameController.IsPaused)
             foreach(var kv in members)if(kv.Value.hp==0 && Near(me,kv.Value)){target=kv.Key;break;}
         if(target!=assisting){progress=0;assisting=target;}
-        if(target<0 || Keyboard.current==null || !Keyboard.current.rKey.isPressed)progress=0;
+        if(target<0 || !(MobileControls.ReviveHeld || (Keyboard.current!=null && Keyboard.current.rKey.isPressed)))progress=0;
         else if((progress+=Time.deltaTime)>=2){
             if(Host)Health(target,50);else Send(new Packet{op="revive",n=target});
             progress=0;

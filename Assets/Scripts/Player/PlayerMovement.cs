@@ -131,6 +131,7 @@ public class PlayerMovement : MonoBehaviour
 
         float dt = Time.deltaTime;
         Vector2 look = lookAction != null ? lookAction.ReadValue<Vector2>() : Vector2.zero;
+        look += MobileControls.Look;
         
         float targetMouseX = look.x * lookSensitivity;
         float targetMouseY = look.y * lookSensitivity;
@@ -176,12 +177,13 @@ public class PlayerMovement : MonoBehaviour
         if (isGrounded && verticalVelocity < 0f)
             verticalVelocity = -2f;
 
-        if (jumpAction != null && jumpAction.WasPressedThisFrame() && isGrounded)
+        if ((MobileControls.JumpPressed || (jumpAction != null && jumpAction.WasPressedThisFrame())) && isGrounded)
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
         verticalVelocity += gravity * dt;
 
         Vector2 moveInput = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
+        moveInput = Vector2.ClampMagnitude(moveInput + MobileControls.Move, 1f);
         Vector3 move = transform.right * moveInput.x + transform.forward * moveInput.y;
         if (move.sqrMagnitude > 1f)
             move.Normalize();
@@ -189,7 +191,7 @@ public class PlayerMovement : MonoBehaviour
         isMoving = move.sqrMagnitude > 0.0001f;
         isCrouching = crouchAction != null && crouchAction.IsPressed();
         UpdateCrouchPose();
-        bool sprintRequested = sprintAction != null && sprintAction.IsPressed();
+        bool sprintRequested = MobileControls.Sprint || (sprintAction != null && sprintAction.IsPressed());
         bool shouldTrySprint = sprintRequested && isMoving && !isCrouching;
 
         bool isHidden = playerController != null && playerController.IsHidden;

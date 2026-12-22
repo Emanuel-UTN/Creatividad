@@ -23,6 +23,16 @@ public static class CoopBuild
         Build(scenes, BuildTarget.StandaloneWindows64, Path.Combine(root, "Windows", "Creatividad.exe"));
     }
 
+    public static void BuildWeb()
+    {
+        string root = Environment.GetEnvironmentVariable("COOP_OUTPUT");
+        if (string.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root))
+            throw new InvalidOperationException("COOP_OUTPUT must be an absolute output directory.");
+        string[] scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+        PlayerSettings.WebGL.decompressionFallback = true;
+        Build(scenes, BuildTarget.WebGL, Path.Combine(root, "web"));
+    }
+
     private static void Build(string[] scenes, BuildTarget target, string output)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(output));

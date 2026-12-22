@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -145,3 +146,21 @@ public sealed class CoopWire : IDisposable
         foreach (TcpClient c in closing) c.Close();
     }
 }
+
+#else
+using System;
+using System.Runtime.InteropServices;
+
+public sealed class CoopWire : IDisposable {
+ [DllImport("__Internal")] static extern void QConnect(string url,string secret);
+ [DllImport("__Internal")] static extern IntPtr QPoll();
+ [DllImport("__Internal")] static extern void QSend(string message);
+ [DllImport("__Internal")] static extern void QClose();
+ public void Listen(int port) {}
+ public void Connect(string value,int port) { var parts=value.Split(new[]{'|'},2); if(parts.Length!=2) return; QConnect(parts[0].Trim().TrimEnd('/')+"/play",parts[1].Trim()); }
+ public void Poll(Action<int,string> receiver) { IntPtr p; while((p=QPoll())!=IntPtr.Zero) { string s=Marshal.PtrToStringUTF8(p); Marshal.FreeHGlobal(p); receiver(0,s); } }
+ public void Send(int peer,string message) { QSend(message); }
+ public void Drop(int peer) { QClose(); }
+ public void Dispose() { QClose(); }
+}
+#endif
