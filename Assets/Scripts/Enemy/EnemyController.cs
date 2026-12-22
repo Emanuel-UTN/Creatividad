@@ -83,7 +83,7 @@ public class EnemyController : MonoBehaviour
             }
             if (closest != null && CoopHit != null && Time.time - lastAttackTime >= attackCooldown)
             {
-                CoopHit(closest, Mathf.RoundToInt(attackDamage));
+                CoopHit(closest, 50);
                 lastAttackTime = Time.time;
             }
             return;

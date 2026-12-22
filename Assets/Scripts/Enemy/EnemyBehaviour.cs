@@ -89,7 +89,7 @@ public class EnemyBehaviour : MonoBehaviour
     {
         float deltaTime = Time.deltaTime;
 
-        if (player == null)
+        if (player == null && EnemyController.CoopTargets == null)
             TryAssignPlayer();
 
         if (movement == null || patrolBehaviour == null || chaseBehaviour == null)
@@ -239,6 +239,44 @@ public class EnemyBehaviour : MonoBehaviour
         return baseWalkSpeed * Mathf.Max(1f, runSpeedMultiplier);
     }
 
+    public void OnCoopKnockdown(Transform fallen)
+    {
+        if (EnemyController.CoopTargets == null || chaseBehaviour == null || patrolBehaviour == null)
+            return;
+
+        // Drop the previous pursuit immediately. Preserve line of sight priority.
+        sawPlayerLastFrame = false;
+        if (SelectVisibleCoopTarget())
+        {
+            UpdateDetectionState(true);
+            return;
+        }
+
+        Transform nearest = null;
+        float distance = float.PositiveInfinity;
+        foreach (Transform candidate in EnemyController.CoopTargets())
+        {
+            if (!candidate || candidate == fallen) continue;
+            float d = (candidate.position - transform.position).sqrMagnitude;
+            if (d < distance) { nearest = candidate; distance = d; }
+        }
+        player = nearest;
+        playerController = nearest ? nearest.GetComponent<PlayerController>() : null;
+        playerMovement = nearest ? nearest.GetComponent<PlayerMovement>() : null;
+        GameController.gameController?.SetChaseMusic(false);
+        if (nearest)
+        {
+            // Search along the maze paths to a single snapshot, without tracking through walls.
+            SetState(EnemyState.Chase);
+            chaseBehaviour.OnPlayerHeardNoise(nearest.position, nearest);
+        }
+        else
+        {
+            SetState(EnemyState.Patrol);
+            patrolBehaviour.ResetToClosestPoint();
+        }
+    }
+
     private bool SelectVisibleCoopTarget()
     {
         Transform original = player;
@@ -325,7 +363,7 @@ public class EnemyBehaviour : MonoBehaviour
         if (chaseBehaviour == null)
             return;
 
-        if (player == null)
+        if (player == null && EnemyController.CoopTargets == null)
             TryAssignPlayer();
 
         if (playerController != null && playerController.IsHidden)

@@ -205,7 +205,10 @@ public sealed partial class Coop : MonoBehaviour
     void Health(int i,int hp){
         if(end!="")return;
         if(Host)Send(new Packet{op="hp",id=i,n=hp});
+        bool knockedDown = members[i].hp > 0 && hp == 0;
         members[i].hp=hp;
+        if(Host && knockedDown && game && game.enemy)
+            game.enemy.GetComponentInChildren<EnemyBehaviour>()?.OnCoopKnockdown(members[i].body);
         if(i==Id && local)local.GetComponent<PlayerHealth>().SyncHealth(hp);
     }
     void Finish(string text){
