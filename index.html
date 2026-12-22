@@ -17,7 +17,13 @@ a{display:inline-block;padding:12px 20px;border-radius:6px;background:#bdd9bc;co
 <article><h2>Jugar en la web</h2><p>Abrí el juego desde el navegador.</p><a id="web" aria-disabled="true">Próximamente</a><small>La versión web actualizada todavía no está publicada.</small></article>
 <article><h2>Descargar para Windows</h2><p>Instalá la versión para jugar desde tu computadora.</p><a id="windows" aria-disabled="true">Próximamente</a><small>La descarga actualizada todavía no está publicada.</small></article>
 <article><h2>Descargar para Mac</h2><p>Jugá desde tu computadora Mac.</p><a id="mac" aria-disabled="true">Próximamente</a><small>La descarga actualizada todavía no está publicada.</small></article>
-</section><p id="status" role="status">Consultando disponibilidad…</p></main>
+</section>
+<details style="margin-top:24px"><summary>Cómo jugar por Internet con Cloudflare</summary>
+<ol>
+<li>El anfitrión abre Quimera en la aplicación de escritorio y elige <strong>Jugar en cooperativo → Crear sala</strong>.</li>
+<li>En esa computadora, con Node.js y cloudflared instalados, ejecuta <code>node tools/start-tunnel.js</code> desde la carpeta del proyecto. Comparte el enlace temporal y la clave que aparecen en la terminal.</li>
+<li>Los invitados abren el juego web y eligen <strong>Jugar en cooperativo</strong>. Si ven un solo campo, escriben el enlace con <code>wss://</code> seguido de <code>|</code> y la clave. Si ven dos campos, pegan el enlace y la clave por separado.</li>
+</ol></details><p id="status" role="status">Consultando disponibilidad…</p></main>
 <script>
 (async()=>{try{const response=await fetch('version.json',{cache:'no-store'});if(!response.ok)throw Error();const v=await response.json();for(const id of ['web','windows','mac']){const url=v[id];if(url){const parsed=new URL(url,location.href);if(!['http:','https:'].includes(parsed.protocol))continue;const a=document.getElementById(id);a.href=parsed.href;a.textContent=id==='web'?'Jugar':'Descargar';a.removeAttribute('aria-disabled');a.nextElementSibling.textContent=v.latest?'Versión '+v.latest:'Disponible';}}document.getElementById('status').textContent=v.latest?'Versión disponible '+v.latest:'Aún no hay una versión publicada.'}catch(e){document.getElementById('status').textContent='No se pudo consultar la disponibilidad. Volvé a intentarlo más tarde.'}})();
 </script></body></html>
