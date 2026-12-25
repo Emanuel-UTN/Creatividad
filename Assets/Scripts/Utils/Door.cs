@@ -82,7 +82,6 @@ public class Door : MonoBehaviour
         }
     }
 
-    private void Update() { if (MobileControls.InteractPressed && isPlayerInRange && !GameController.IsPaused && !Coop.Frozen) Unlock(); }
 
     public void OnUnlock(InputAction.CallbackContext context) { Unlock(); }
 

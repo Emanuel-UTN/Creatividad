@@ -28,12 +28,20 @@ public sealed class CoopWire : IDisposable
         events.Enqueue(new KeyValuePair<int, string>(peer, message));
     }
 
+    // Blocking accept/read/write loops must not compete for Unity's worker pool.
+    static void RunLoop(ThreadStart work)
+    {
+        var thread = new Thread(work) { IsBackground = true, Name = "Quimera TCP" };
+        thread.Start();
+    }
+
     public void Listen(int port)
     {
-        Task.Run(() => {
+        RunLoop(() => {
             try {
                 var l = new TcpListener(IPAddress.Any, port);
                 lock (gate) { if (disposed || listener != null) return; listener = l; l.Start(); }
+                Emit(0, "@listening");
                 while (true) {
                     TcpClient c = l.AcceptTcpClient();
                     int id = 0;
@@ -124,21 +132,22 @@ public sealed class CoopWire : IDisposable
     void StartPeer(int id, TcpClient c)
     {
         c.NoDelay = true;
-        c.ReceiveTimeout = 30000;
+        // A scene load can block Unity heartbeats. The lobby has its own 90 s load deadline.
+        c.ReceiveTimeout = 105000;
         c.SendTimeout = 1000;
         var queue=new BlockingCollection<byte[]>(128);
         lock(gate){
             if(disposed || !clients.TryGetValue(id,out var current) || current!=c)return;
             outbound[c]=queue;
         }
-        Task.Run(()=>{
+        RunLoop(()=>{
             try {
                 var stream=c.GetStream();
                 foreach(var bytes in queue.GetConsumingEnumerable()) stream.Write(bytes,0,bytes.Length);
             } catch(Exception){ ClosePeer(id,c); }
         });
         Emit(id, "@open");
-        Task.Run(() => {
+        RunLoop(() => {
             try {
                 NetworkStream stream = c.GetStream();
                 byte[] header = new byte[4];

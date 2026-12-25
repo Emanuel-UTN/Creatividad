@@ -69,6 +69,10 @@ public sealed partial class Coop : MonoBehaviour
     [Serializable] sealed class ReleaseInfo { public string minimum; }
     static int generation;
     bool checkingVersion;
+    float joinDeadline, loadDeadline;
+    public static bool Listening { get; private set; }
+    public static bool Checking => self && self.checkingVersion;
+    public static bool Present(int slot) => Connected && self.members.ContainsKey(slot);
     public static bool UpdateRequired { get; private set; }
     public const string DownloadPage = "https://emanuel-utn.github.io/Creatividad/";
     static void Open(bool host,string ip){
@@ -80,8 +84,9 @@ public sealed partial class Coop : MonoBehaviour
         checkingVersion=true;
         Status="Comprobando versión…";
         using(var request=UnityEngine.Networking.UnityWebRequest.Get(DownloadPage+"version.json?t="+DateTime.UtcNow.Ticks)){
-            request.timeout=7;
+            request.timeout=3;
             yield return request.SendWebRequest();
+            if (session != generation) yield break;
             if(request.result==UnityEngine.Networking.UnityWebRequest.Result.Success){
                 ReleaseInfo release=null;
                 try { release=JsonUtility.FromJson<ReleaseInfo>(request.downloadHandler.text); }
@@ -90,9 +95,9 @@ public sealed partial class Coop : MonoBehaviour
                     UpdateRequired=current<minimum;
             }
         }
+        if (session != generation) yield break;
         checkingVersion=false;
         if(UpdateRequired){ Status="Actualizá Quimera para jugar en equipo."; yield break; }
-        if (session != generation) yield break;
         OpenConnection(host,ip);
     }
     static void OpenConnection(bool host,string ip){
@@ -110,10 +115,11 @@ public sealed partial class Coop : MonoBehaviour
             self.members[0]=new Member();
             self.wire.Listen(Port);
 #if !UNITY_WEBGL || UNITY_EDITOR
-            CoopTunnel.Start();
+            Listening=false;
 #endif
-            Status="Esperando al equipo";
+            Status="Abriendo sala…";
         }else{
+            self.joinDeadline=Time.realtimeSinceStartup+12f;
             Status="Conectando…";
             self.wire.Connect(ip,Port);
         }
@@ -125,10 +131,12 @@ public sealed partial class Coop : MonoBehaviour
         CoopTunnel.Stop();
 #endif
         self.wire?.Dispose(); self.wire=null;
+        self.checkingVersion=false;
         self.members.Clear();
         self.end=""; self.ready=false; self.enemySeen=false;
         self.assisting=-1;self.progress=0;
-        Active=Host=false; Id=0; Status="";
+        Active=Host=Listening=false; Id=0; Status="";
+        self.joinDeadline=self.loadDeadline=self.nextPing=self.nextSend=0;
         MazeGenerator.CoopSeed=null;
         EnemyController.CoopTargets=null; EnemyController.CoopHit=null;
         CoopPuzzle.ResetSession();
@@ -143,12 +151,13 @@ public sealed partial class Coop : MonoBehaviour
             Send(new Packet{op="room",id=i,n=members.Keys.Sum(k=>1<<k)},i);
     }
     public static void Begin(){
-        if(!Host || Active || Count<2)return;
+        if(!Host || !Listening || Active || Count<2 || Count>4)return;
         var p=new Packet{op="start",n=Guid.NewGuid().GetHashCode()};
         self.Send(p); self.StartRound(p.n);
     }
     void StartRound(int seed){
         generation++;
+        loadDeadline=Time.realtimeSinceStartup+90f;
         Active=true; MazeGenerator.CoopSeed=seed;
         GameController.ResetRuntimeState();
         SceneManager.LoadScene("RandomMaze");
@@ -185,7 +194,7 @@ public sealed partial class Coop : MonoBehaviour
         else CheckReady();
     }
     void CheckReady(){
-        if(ready || !members.Values.All(m=>m.loaded))return;
+        if(ready || end!="" || !members.Values.All(m=>m.loaded))return;
         ready=true; Send(new Packet{op="go"});
     }
     public static void SendEvent(string payload){ if(Active)self.Send(new Packet{op="event",data=payload,id=Id}); }
@@ -219,14 +228,17 @@ public sealed partial class Coop : MonoBehaviour
     }
     void Receive(int peer,string raw){
         if(wire==null)return;
+        if(Host && raw=="@listening"){Listening=true;Status="";return;}
         if(raw.StartsWith("@error") || (!Host && raw=="@close")){
             if(Active)Finish("Se perdió la conexión con el anfitrión");
             else{
+                bool failedHost=Host;
                 Leave();
 #if UNITY_WEBGL && !UNITY_EDITOR
                 Status="No se pudo entrar. Revisá el enlace y la clave, y que la sala del anfitrión siga abierta.";
 #else
-                Status="Sin conexión. Revisá la IP y la red.";
+                Status=failedHost ? "No se pudo abrir el puerto TCP 27841. Cerrá otras salas en este equipo." :
+                    "No se pudo entrar. Comprobá que la sala esté abierta, tenga lugar y usen la misma red o Tailscale.";
 #endif
             }
             return;
@@ -243,7 +255,11 @@ public sealed partial class Coop : MonoBehaviour
             if(gone.avatar)Destroy(gone.avatar.gameObject);
             members.Remove(peer);
             if(!Active)Roster();
-            else{Send(new Packet{op="left",id=peer}); CheckReady();}
+            else{
+                Send(new Packet{op="left",id=peer});
+                if(Count<2)Finish("Se desconectó el último compañero.");
+                else CheckReady();
+            }
             return;
         }
         if(raw=="ping")return;
@@ -252,6 +268,8 @@ public sealed partial class Coop : MonoBehaviour
         if(p==null)return;
         if(!Host && !Active){
             if(p.op=="room" && p.id>=1 && p.id<=3){
+                if((p.n & 1)==0 || (p.n & (1<<p.id))==0)return;
+                joinDeadline=0;
                 Id=p.id; members.Clear();
                 for(int i=0;i<4;i++)if((p.n&(1<<i))!=0)members[i]=new Member();
                 Status="Conectado · Esperando al anfitrión";
@@ -287,7 +305,11 @@ public sealed partial class Coop : MonoBehaviour
                 if(p.id==Id || !m.avatar || !(p.pos.sqrMagnitude<1e9f))return;
                 m.hidden=p.hidden;
                 m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden);
-                if(Host)Send(p);
+                if(Host && members.Count>2){
+                    string pose=JsonUtility.ToJson(p);
+                    foreach(int recipient in members.Keys)
+                        if(recipient!=0 && recipient!=peer)wire.Send(recipient,pose);
+                }
                 if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;}
                 break;
         }
@@ -297,7 +319,13 @@ public sealed partial class Coop : MonoBehaviour
         if(wire==null)return;
         wire.Poll(Receive);
         if(wire==null)return;
-        if(Time.unscaledTime>=nextPing){
+        if(!Host && !Active && joinDeadline>0 && Time.realtimeSinceStartup>=joinDeadline){
+            Leave(); Status="El anfitrión no respondió. Revisá la dirección y el firewall (TCP 27841)."; return;
+        }
+        if(Active && !ready && end=="" && Time.realtimeSinceStartup>=loadDeadline){
+            Finish("Se agotó el tiempo de carga del equipo."); return;
+        }
+        if((Host || members.Count>0) && Time.unscaledTime>=nextPing){
             nextPing=Time.unscaledTime+3;
             if(Host){foreach(int i in members.Keys)if(i!=0)wire.Send(i,"ping");}
             else wire.Send(0,"ping");
@@ -329,7 +357,7 @@ public sealed partial class Coop : MonoBehaviour
         if(me.hp>0 && !GameController.IsPaused)
             foreach(var kv in members)if(kv.Value.hp==0 && Near(me,kv.Value)){target=kv.Key;break;}
         if(target!=assisting){progress=0;assisting=target;}
-        if(target<0 || !(MobileControls.ReviveHeld || (Keyboard.current!=null && Keyboard.current.rKey.isPressed)))progress=0;
+        if(target<0 || Keyboard.current==null || !Keyboard.current.rKey.isPressed)progress=0;
         else if((progress+=Time.deltaTime)>=2){
             if(Host)Health(target,50);else Send(new Packet{op="revive",n=target});
             progress=0;
@@ -351,6 +379,12 @@ public sealed partial class Coop : MonoBehaviour
             assisting>=0?"Mantené R para reanimar · "+(int)(progress*50)+"%":
             "Equipo "+Count+"   ·   En la salida "+members.Values.Count(m=>m.exited)+"/"+Count+"   ·   Caídos "+members.Values.Count(m=>m.hp==0);
         GUI.Box(new Rect(x-210,12,420,36),msg,style);
+        if(assisting>=0 && progress>0){
+            var color=GUI.color;
+            GUI.color=new Color(.28f,.93f,.72f);
+            GUI.DrawTexture(new Rect(x-200,48,400*Mathf.Clamp01(progress/2f),4),Texture2D.whiteTexture);
+            GUI.color=color;
+        }
         if(ready && !Frozen){
             int row=0;
             foreach(var pair in members){
@@ -358,7 +392,11 @@ public sealed partial class Coop : MonoBehaviour
                 if(pair.Key==Id || !friend.body)continue;
                 int distance=Mathf.RoundToInt(Vector3.Distance(friend.body.position,local.transform.position));
                 string state=friend.hp==0?"Caído":friend.exited?"Salida":friend.hp+" PV";
-                GUI.Box(new Rect(12,58+row++*31,205,29),"J"+(pair.Key+1)+"   ·   "+state+"   ·   "+distance+" m",style);
+                Vector3 delta=local.transform.InverseTransformDirection(friend.body.position-local.transform.position);
+                string direction=Mathf.Abs(delta.x)>Mathf.Abs(delta.z) ? (delta.x>0?"derecha":"izquierda") : (delta.z>0?"adelante":"atrás");
+                style.normal.textColor=friend.hp==0 ? new Color(1f,.59f,.43f) : friend.exited ? new Color(.39f,.96f,.76f) : Color.white;
+                GUI.Box(new Rect(12,60+row++*33,Mathf.Min(288,Screen.width-24),31),
+                    "J"+(pair.Key+1)+"   ·   "+state+"   ·   "+distance+" m "+direction,style);
             }
         }
     }

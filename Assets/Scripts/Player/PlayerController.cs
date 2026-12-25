@@ -90,7 +90,7 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
-        if (MobileControls.PausePressed || (pauseAction != null && pauseAction.WasPressedThisFrame()))
+        if (pauseAction != null && pauseAction.WasPressedThisFrame())
         {
             GameController.gameController?.GetComponent<PauseMenuController>()?.TogglePause();
             return;
@@ -102,16 +102,16 @@ public class PlayerController : MonoBehaviour
         if (CanInteractWithPuzzleObject(out RaycastHit hit) && hit.collider != null)
         {
             PlayerUI.playerUI?.SetInteractionPointActive(true);
-            if (MobileControls.InteractHeld || (interactAction != null && interactAction.IsPressed()))
+            if (interactAction != null && interactAction.IsPressed())
                 hit.collider.GetComponent<PuzzleObject>()?.Interact();   
         }else{
             PlayerUI.playerUI?.SetInteractionPointActive(false);
 
-            if (MobileControls.InteractPressed || (interactAction != null && interactAction.WasPressedThisFrame()))
+            if (interactAction != null && interactAction.WasPressedThisFrame())
                 TryInteractWithCupboard();
         }
 
-        if (MobileControls.RechargePressed || (rechargeAction != null && rechargeAction.WasPressedThisFrame()))
+        if (rechargeAction != null && rechargeAction.WasPressedThisFrame())
             UseBattery();
     }
 

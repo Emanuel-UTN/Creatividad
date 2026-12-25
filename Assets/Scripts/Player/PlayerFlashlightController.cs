@@ -75,7 +75,6 @@ public class PlayerFlashlightController : MonoBehaviour
         if (GameController.IsPaused || Coop.Frozen)
             return;
 
-        if (MobileControls.FlashlightPressed) ToggleFlashlight();
         UpdateEnemyReference();
         UpdateFlashlightBattery();
         UpdateFlashlightVisuals();
@@ -274,7 +273,6 @@ public class PlayerFlashlightController : MonoBehaviour
         }
 
         // 2. Enemy proximity flicker (within 12 meters)
-        if (MobileControls.FlashlightPressed) ToggleFlashlight();
         UpdateEnemyReference();
         if (enemyBehaviour != null)
         {
@@ -299,7 +297,6 @@ public class PlayerFlashlightController : MonoBehaviour
         if (!CanUseFlashlight() || flashlight == null || !flashlight.enabled)
             return;
 
-        if (MobileControls.FlashlightPressed) ToggleFlashlight();
         UpdateEnemyReference();
         if (enemyBehaviour == null)
             return;
