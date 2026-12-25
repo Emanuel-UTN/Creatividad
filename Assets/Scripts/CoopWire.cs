@@ -71,6 +71,26 @@ public sealed class CoopWire : IDisposable
         return true;
     }
 
+    bool onlineHost;
+    public void HostOnline(string domain, string password)
+    {
+        onlineHost = true;
+        ConnectTunnel(new Uri("wss://" + domain + "/play"), "host:" + password);
+    }
+
+    public void KeepAlive() { if (onlineHost) QueueOnline("ping"); }
+
+    public void LockRoom()
+    {
+        if (onlineHost) QueueOnline("lock");
+    }
+
+    void QueueOnline(string message)
+    {
+        try { if (!tunnelOutbound.TryAdd(message)) tunnelSocket.Abort(); }
+        catch (InvalidOperationException) { }
+    }
+
     void ConnectTunnel(Uri endpoint, string key)
     {
         var socket = new ClientWebSocket();
@@ -95,7 +115,7 @@ public sealed class CoopWire : IDisposable
                     }
                     catch (Exception) { socket.Abort(); }
                 });
-                var buffer = new byte[MaxMessage];
+                var buffer = new byte[MaxMessage+2];
                 int offset = 0;
                 while (offset < buffer.Length)
                 {
@@ -104,12 +124,15 @@ public sealed class CoopWire : IDisposable
                     if (result.MessageType != WebSocketMessageType.Text) break;
                     offset += result.Count;
                     if (!result.EndOfMessage) continue;
-                    Emit(0, Encoding.UTF8.GetString(buffer, 0, offset));
+                    string message = Encoding.UTF8.GetString(buffer, 0, offset);
+                    if (!onlineHost || message.StartsWith("@")) Emit(0, message);
+                    else if (message.Length > 2 && message[1] == '|' && message[0] >= '1' && message[0] <= '3')
+                        Emit(message[0]-'0', message.Substring(2));
                     offset = 0;
                 }
-                Emit(0, "@close");
+                Emit(0, onlineHost ? "@error servidor desconectado" : "@close");
             }
-            catch (Exception) { Emit(0, "@error No se pudo conectar a la sala de Cloudflare."); }
+            catch (Exception) { Emit(0, "@error No se pudo conectar a la sala online."); }
             finally { tunnelOutbound.CompleteAdding(); socket.Dispose(); }
         });
     }
@@ -185,8 +208,7 @@ public sealed class CoopWire : IDisposable
         if(n>MaxMessage)return;
         if (tunnelSocket != null)
         {
-            try { if (!tunnelOutbound.TryAdd(payload)) tunnelSocket.Abort(); }
-            catch (InvalidOperationException) { }
+            QueueOnline(onlineHost ? peer + "|" + payload : payload);
             return;
         }
         var bytes=new byte[n+4];
@@ -203,6 +225,7 @@ public sealed class CoopWire : IDisposable
 
     public void Drop(int peer)
     {
+        if (onlineHost) { QueueOnline(peer + "|@drop"); return; }
         TcpClient c;
         lock (gate) { if (!clients.TryGetValue(peer, out c)) return; }
         ClosePeer(peer, c);

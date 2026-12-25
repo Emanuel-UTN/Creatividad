@@ -1,0 +1,2 @@
+uvicorn>=0.35,<1
+websockets>=15,<17

@@ -16,7 +16,7 @@ public static class CoopTunnel
     {
         if (!Running || Error != null || (Link != null && Key != null) || Remaining > 0) return;
         Stop();
-        Error = "El enlace público no respondió. La sala sigue abierta por LAN o Tailscale.";
+        Error = "El enlace público no respondió. La sala sigue abierta por LAN.";
     }
     public static bool Running => process != null;
 

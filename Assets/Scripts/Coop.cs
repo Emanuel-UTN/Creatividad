@@ -64,6 +64,20 @@ public sealed partial class Coop : MonoBehaviour
         SceneManager.sceneLoaded-=Loaded;
         if(self==this) Leave();
     }
+    public static bool Online {get; private set;}
+    public static string Invitation {get; private set;}
+    static string onlineDomain;
+    float nextHeartbeat;
+    public static bool ValidDomain(string domain) =>
+        System.Text.RegularExpressions.Regex.IsMatch(domain, @"^[a-z0-9][a-z0-9-]{0,62}(\.eu)?\.pythonanywhere\.com$");
+#if !UNITY_WEBGL || UNITY_EDITOR
+    public static void CreateOnline(string domain, string password){
+        if(!ValidDomain(domain) || !System.Text.RegularExpressions.Regex.IsMatch(password, @"^[A-Za-z0-9_-]{32}$")){
+            Status="Revisá el dominio de PythonAnywhere y la clave privada del anfitrión.";return;
+        }
+        Open(true,domain+"|"+password);
+    }
+#endif
     public static void Listen(){ Open(true,null); }
     public static void Join(string ip){ Open(false,ip.Trim()); }
     [Serializable] sealed class ReleaseInfo { public string minimum; }
@@ -110,12 +124,17 @@ public sealed partial class Coop : MonoBehaviour
         if(host || !ip.StartsWith("wss://") || !ip.Contains("|")){ Status="Ingresá wss://dirección|clave"; return; }
 #endif
         Host=host;
+        Online=host ? ip!=null : ip.Contains("|");
         self.wire=new CoopWire();
         if(host){
             self.members[0]=new Member();
-            self.wire.Listen(Port);
 #if !UNITY_WEBGL || UNITY_EDITOR
-            Listening=false;
+            if(Online){
+                var config=ip.Split('|');
+                onlineDomain=config[0];
+                self.joinDeadline=Time.realtimeSinceStartup+18f;
+                self.wire.HostOnline(onlineDomain,config[1]);
+            }else self.wire.Listen(Port);
 #endif
             Status="Abriendo sala…";
         }else{
@@ -135,6 +154,7 @@ public sealed partial class Coop : MonoBehaviour
         self.members.Clear();
         self.end=""; self.ready=false; self.enemySeen=false;
         self.assisting=-1;self.progress=0;
+        Invitation=onlineDomain=null; Online=false; self.nextHeartbeat=0;
         Active=Host=Listening=false; Id=0; Status="";
         self.joinDeadline=self.loadDeadline=self.nextPing=self.nextSend=0;
         MazeGenerator.CoopSeed=null;
@@ -153,6 +173,9 @@ public sealed partial class Coop : MonoBehaviour
     public static void Begin(){
         if(!Host || !Listening || Active || Count<2 || Count>4)return;
         var p=new Packet{op="start",n=Guid.NewGuid().GetHashCode()};
+#if !UNITY_WEBGL || UNITY_EDITOR
+        self.wire.LockRoom();
+#endif
         self.Send(p); self.StartRound(p.n);
     }
     void StartRound(int seed){
@@ -228,17 +251,28 @@ public sealed partial class Coop : MonoBehaviour
     }
     void Receive(int peer,string raw){
         if(wire==null)return;
+        if(Host && Online && peer==0 && raw.StartsWith("@room ") && raw.Length==30){
+            Invitation="https://"+onlineDomain+"#"+raw.Substring(6);
+            Listening=true; joinDeadline=0; Status="";return;
+        }
+        if(raw=="@busy" || raw=="@full" || raw=="@invalid"){
+            Leave();
+            Status=raw=="@busy"?"El servidor ya tiene una sala abierta.":raw=="@full"?
+                "La sala está llena o ya empezó.":"Invitación incorrecta o vencida.";
+            return;
+        }
         if(Host && raw=="@listening"){Listening=true;Status="";return;}
         if(raw.StartsWith("@error") || (!Host && raw=="@close")){
             if(Active)Finish("Se perdió la conexión con el anfitrión");
             else{
-                bool failedHost=Host;
+                bool failedHost=Host, failedOnline=Online;
                 Leave();
 #if UNITY_WEBGL && !UNITY_EDITOR
                 Status="No se pudo entrar. Revisá el enlace y la clave, y que la sala del anfitrión siga abierta.";
 #else
-                Status=failedHost ? "No se pudo abrir el puerto TCP 27841. Cerrá otras salas en este equipo." :
-                    "No se pudo entrar. Comprobá que la sala esté abierta, tenga lugar y usen la misma red o Tailscale.";
+                Status=failedOnline ? (failedHost ? "Revisá el servidor de PythonAnywhere y tu clave privada." :
+                    "No se pudo entrar. Pedí una invitación nueva y verificá que la sala siga abierta.") : failedHost ? "No se pudo abrir el puerto TCP 27841. Cerrá otras salas en este equipo." :
+                    "No se pudo entrar. Comprobá que la sala esté abierta, tenga lugar y usen la misma red.";
 #endif
             }
             return;
@@ -319,12 +353,18 @@ public sealed partial class Coop : MonoBehaviour
         if(wire==null)return;
         wire.Poll(Receive);
         if(wire==null)return;
-        if(!Host && !Active && joinDeadline>0 && Time.realtimeSinceStartup>=joinDeadline){
-            Leave(); Status="El anfitrión no respondió. Revisá la dirección y el firewall (TCP 27841)."; return;
+        if(!Active && joinDeadline>0 && Time.realtimeSinceStartup>=joinDeadline){
+            bool internet=Online; Leave(); Status=internet?"El servidor no respondió. Volvé a intentar.":"El anfitrión no respondió. Revisá la dirección y el firewall (TCP 27841)."; return;
         }
         if(Active && !ready && end=="" && Time.realtimeSinceStartup>=loadDeadline){
             Finish("Se agotó el tiempo de carga del equipo."); return;
         }
+#if !UNITY_WEBGL || UNITY_EDITOR
+        if(Online && Host && Listening && Time.unscaledTime>=nextHeartbeat){
+            nextHeartbeat=Time.unscaledTime+12f;
+            wire.KeepAlive();
+        }
+#endif
         if((Host || members.Count>0) && Time.unscaledTime>=nextPing){
             nextPing=Time.unscaledTime+3;
             if(Host){foreach(int i in members.Keys)if(i!=0)wire.Send(i,"ping");}
