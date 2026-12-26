@@ -1,8 +1,7 @@
 {
   "latest": "0.1.0",
   "minimum": null,
-  "web": "play-codes/",
+  "web": "play-online/",
   "windows": null,
-  "mac": null,
-  "rooms": "https://quimera-salas.quimera-rooms.workers.dev/"
+  "mac": null
 }
