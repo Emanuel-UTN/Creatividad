@@ -72,10 +72,10 @@ public sealed class CoopWire : IDisposable
     }
 
     bool onlineHost;
-    public void HostOnline(string domain, string password)
+    public void HostOnline(string domain)
     {
         onlineHost = true;
-        ConnectTunnel(new Uri("wss://" + domain + "/play"), "host:" + password);
+        ConnectTunnel(new Uri("wss://" + domain + "/play"), "create");
     }
 
     public void KeepAlive() { if (onlineHost) QueueOnline("ping"); }
@@ -261,11 +261,17 @@ public sealed class CoopWire : IDisposable {
  [DllImport("__Internal")] static extern IntPtr QPoll();
  [DllImport("__Internal")] static extern void QSend(string message);
  [DllImport("__Internal")] static extern void QClose();
+ bool hosting;
+ public void HostOnline(string domain) { hosting=true; QConnect("wss://"+domain+"/play","create"); }
+ public void LockRoom() { if(hosting) QSend("lock"); }
+ public void KeepAlive() { QSend("ping"); }
  public void Listen(int port) {}
  public void Connect(string value,int port) { var parts=value.Split(new[]{'|'},2); if(parts.Length!=2) return; QConnect(parts[0].Trim().TrimEnd('/')+"/play",parts[1].Trim()); }
- public void Poll(Action<int,string> receiver) { IntPtr p; while((p=QPoll())!=IntPtr.Zero) { string s=Marshal.PtrToStringUTF8(p); Marshal.FreeHGlobal(p); receiver(0,s); } }
- public void Send(int peer,string message) { QSend(message); }
- public void Drop(int peer) { QClose(); }
+ public void Poll(Action<int,string> receiver) { IntPtr p; while((p=QPoll())!=IntPtr.Zero) { string s=Marshal.PtrToStringUTF8(p); Marshal.FreeHGlobal(p); if(hosting && s.Length>2 && s[1]=='|' && s[0]>='1' && s[0]<='3')
+     receiver(s[0]-'0',s.Substring(2));
+ else receiver(0,hosting && s=="@close" ? "@error" : s); } }
+ public void Send(int peer,string message) { QSend(hosting ? peer+"|"+message : message); }
+ public void Drop(int peer) { if(hosting) QSend(peer+"|@drop"); else QClose(); }
  public void Dispose() { QClose(); }
 }
 #endif

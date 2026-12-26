@@ -1,12 +1,7 @@
-"""Quimera: one private room per ASGI process, no external storage."""
-import asyncio
-import os
-import secrets
-from pathlib import Path
-
-keyfile = Path.home() / ".quimera-host"
-owner = os.environ.get("QUIMERA_HOST_KEY") or (keyfile.read_text().strip() if keyfile.is_file() else "")
-room = None
+"""Private rooms in one ASGI process."""
+import asyncio, os, secrets
+rooms = {}
+MAX_ROOMS = int(os.getenv("QUIMERA_MAX_ROOMS", "8"))
 
 
 class Peer:
@@ -49,17 +44,15 @@ async def read(receive, limit=16384):
 
 
 async def serve(peer, receive):
-    global room
     hello = await asyncio.wait_for(read(receive, 128), 10)
-    if not hello or not hello.isascii() or len(owner) < 24:
+    if not hello or not hello.isascii():
         return
-    if hello.startswith("host:"):
-        if not secrets.compare_digest(hello[5:], owner):
-            return
-        if room is not None:
+    if hello == "create":
+        if len(rooms) >= MAX_ROOMS:
             await peer.write("@busy")
             return
-        current = room = Room(peer)
+        current = Room(peer)
+        rooms[current.key] = current
         try:
             if not await peer.write("@room " + current.key):
                 return
@@ -82,13 +75,13 @@ async def serve(peer, receive):
                     elif not payload.startswith("@"):
                         await guest.write(payload)
         finally:
-            room = None
+            rooms.pop(current.key, None)
             for guest in list(current.guests.values()):
                 await guest.write(code=4002)
         return
 
-    current = room
-    if not current or not secrets.compare_digest(hello, current.key):
+    current = rooms.get(hello)
+    if not current:
         await peer.write("@invalid")
         return
     if current.started or len(current.guests) >= 3:
@@ -107,7 +100,7 @@ async def serve(peer, receive):
             if not await current.host.write(prefix + data):
                 return
     finally:
-        if room is current:
+        if rooms.get(current.key) is current:
             await current.host.write(prefix + "@close")
         current.guests.pop(slot, None)
 
@@ -121,9 +114,9 @@ async def app(scope, receive, send):
                 return
             await send({"type": "lifespan.startup.complete"})
     if scope["type"] == "http":
-        await send({"type": "http.response.start", "status": 200 if len(owner) >= 24 else 503,
+        await send({"type": "http.response.start", "status": 200,
                     "headers": [(b"content-type", b"text/plain")]})
-        await send({"type": "http.response.body", "body": b"Quimera online" if len(owner) >= 24 else b"Missing host key"})
+        await send({"type": "http.response.body", "body": b"Quimera online v2"})
         return
     await receive()
     if scope["path"] != "/play":

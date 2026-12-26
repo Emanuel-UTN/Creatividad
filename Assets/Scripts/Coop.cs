@@ -70,14 +70,7 @@ public sealed partial class Coop : MonoBehaviour
     float nextHeartbeat;
     public static bool ValidDomain(string domain) =>
         System.Text.RegularExpressions.Regex.IsMatch(domain, @"^[a-z0-9][a-z0-9-]{0,62}(\.eu)?\.pythonanywhere\.com$");
-#if !UNITY_WEBGL || UNITY_EDITOR
-    public static void CreateOnline(string domain, string password){
-        if(!ValidDomain(domain) || !System.Text.RegularExpressions.Regex.IsMatch(password, @"^[A-Za-z0-9_-]{32}$")){
-            Status="Revisá el dominio de PythonAnywhere y la clave privada del anfitrión.";return;
-        }
-        Open(true,domain+"|"+password);
-    }
-#endif
+    public static void CreateOnline() => Open(true, "matias111.pythonanywhere.com");
     public static void Listen(){ Open(true,null); }
     public static void Join(string ip){ Open(false,ip.Trim()); }
     [Serializable] sealed class ReleaseInfo { public string minimum; }
@@ -121,21 +114,18 @@ public sealed partial class Coop : MonoBehaviour
             Status="Ingresá una IP válida o el enlace y la clave de Cloudflare.";return;
         }
 #else
-        if(host || !ip.StartsWith("wss://") || !ip.Contains("|")){ Status="Ingresá wss://dirección|clave"; return; }
+        if(!host && (!ip.StartsWith("wss://") || !ip.Contains("|"))){ Status="Ingresá wss://dirección|clave"; return; }
 #endif
         Host=host;
         Online=host ? ip!=null : ip.Contains("|");
         self.wire=new CoopWire();
         if(host){
             self.members[0]=new Member();
-#if !UNITY_WEBGL || UNITY_EDITOR
             if(Online){
-                var config=ip.Split('|');
-                onlineDomain=config[0];
+                onlineDomain=ip;
                 self.joinDeadline=Time.realtimeSinceStartup+18f;
-                self.wire.HostOnline(onlineDomain,config[1]);
+                self.wire.HostOnline(onlineDomain);
             }else self.wire.Listen(Port);
-#endif
             Status="Abriendo sala…";
         }else{
             self.joinDeadline=Time.realtimeSinceStartup+12f;
@@ -173,9 +163,7 @@ public sealed partial class Coop : MonoBehaviour
     public static void Begin(){
         if(!Host || !Listening || Active || Count<2 || Count>4)return;
         var p=new Packet{op="start",n=Guid.NewGuid().GetHashCode()};
-#if !UNITY_WEBGL || UNITY_EDITOR
         self.wire.LockRoom();
-#endif
         self.Send(p); self.StartRound(p.n);
     }
     void StartRound(int seed){
@@ -257,7 +245,7 @@ public sealed partial class Coop : MonoBehaviour
         }
         if(raw=="@busy" || raw=="@full" || raw=="@invalid"){
             Leave();
-            Status=raw=="@busy"?"El servidor ya tiene una sala abierta.":raw=="@full"?
+            Status=raw=="@busy"?"El servidor está lleno. Intentá más tarde.":raw=="@full"?
                 "La sala está llena o ya empezó.":"Invitación incorrecta o vencida.";
             return;
         }
@@ -270,7 +258,7 @@ public sealed partial class Coop : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
                 Status="No se pudo entrar. Revisá el enlace y la clave, y que la sala del anfitrión siga abierta.";
 #else
-                Status=failedOnline ? (failedHost ? "Revisá el servidor de PythonAnywhere y tu clave privada." :
+                Status=failedOnline ? (failedHost ? "El servidor no aceptó la sala. Verificá que esté activa la versión 2." :
                     "No se pudo entrar. Pedí una invitación nueva y verificá que la sala siga abierta.") : failedHost ? "No se pudo abrir el puerto TCP 27841. Cerrá otras salas en este equipo." :
                     "No se pudo entrar. Comprobá que la sala esté abierta, tenga lugar y usen la misma red.";
 #endif
@@ -359,12 +347,10 @@ public sealed partial class Coop : MonoBehaviour
         if(Active && !ready && end=="" && Time.realtimeSinceStartup>=loadDeadline){
             Finish("Se agotó el tiempo de carga del equipo."); return;
         }
-#if !UNITY_WEBGL || UNITY_EDITOR
         if(Online && Host && Listening && Time.unscaledTime>=nextHeartbeat){
             nextHeartbeat=Time.unscaledTime+12f;
             wire.KeepAlive();
         }
-#endif
         if((Host || members.Count>0) && Time.unscaledTime>=nextPing){
             nextPing=Time.unscaledTime+3;
             if(Host){foreach(int i in members.Keys)if(i!=0)wire.Send(i,"ping");}

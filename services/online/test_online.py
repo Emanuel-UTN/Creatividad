@@ -1,7 +1,6 @@
 """Local integration test. Uses loopback, an ephemeral key and no hosting account."""
 import asyncio
 import json
-import secrets
 import socket
 import uvicorn
 import websockets
@@ -19,11 +18,16 @@ async def test(url):
 
     bad = await connect("host:wrong")
     await asyncio.wait_for(bad.wait_closed(), 3)
-    host = await connect("host:" + main.owner)
+    host = await connect("create")
     room = await host.recv()
     assert room.startswith("@room ") and len(room) == 30
     key = room[6:]
-    await expect(await connect("host:"+main.owner), "@busy")
+    second = await connect("create")
+    other_key = (await second.recv())[6:]
+    assert other_key != key
+    other = await connect(other_key)
+    await expect(second, "1|@open")
+    await expect(await connect("create"), "@busy")
     await expect(await connect("bad"), "@invalid")
     clients = []
     for i in range(1,4):
@@ -59,15 +63,19 @@ async def test(url):
     await host.close()
     for ws in clients:
         await asyncio.wait_for(ws.wait_closed(), 3)
-    host = await connect("host:"+main.owner)
+    await other.send("still alive")
+    await expect(second, "1|still alive")
+    await second.close()
+    await other.wait_closed()
+    host = await connect("create")
     assert (await host.recv())[6:] != key
     await expect(await connect(key), "@invalid")
     await host.close()
-    print("OK: owner, 4 players, capacity, rejoin, start, 180 poses, lock, cleanup and expired invite")
+    print("OK: isolated rooms, 4 players, capacity, rejoin, start, 180 poses, lock, cleanup and expired invite")
 
 
 async def run():
-    main.owner = secrets.token_urlsafe(24)
+    main.MAX_ROOMS = 2
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0))
         port = sock.getsockname()[1]
