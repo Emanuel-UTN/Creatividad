@@ -7,6 +7,9 @@ public class MazeCell : MonoBehaviour
     public bool hasDoor = false;
     public GameObject wallNorth, wallSouth, wallEast, wallWest;
     public GameObject floor;
+    public GameObject ceiling;
+    private LightController generatedLight;
+
     [Header("Celdas Vecinas")]
     public List<Vector2Int> neighbors = new List<Vector2Int>();
 
@@ -149,6 +152,16 @@ public class MazeCell : MonoBehaviour
 
     private bool IsTooCloseToOccupiedPosition(Vector3 spawnPosition, List<Vector3> occupiedSpawnPositions)
     {
+        Door[] doors = FindObjectsByType<Door>();
+        for (int i = 0; i < doors.Length; i++)
+        {
+            if (doors[i] != null)
+            {
+                if (Vector3.Distance(spawnPosition, doors[i].transform.position) < 2.0f)
+                    return true;
+            }
+        }
+
         if (occupiedSpawnPositions == null || occupiedSpawnPositions.Count == 0)
             return false;
 
@@ -268,4 +281,18 @@ public class MazeCell : MonoBehaviour
         occupiedSpawnPositions.Add(position);
     }
 
+    public LightController CreateLight(GameObject lightPrefab, Quaternion rotation, bool enabled = true)
+    {
+        if (lightPrefab == null || ceiling == null || generatedLight != null)
+            return null;
+
+        GameObject obj = Instantiate(lightPrefab, ceiling.transform.position - Vector3.up * 0.3f, rotation, transform);
+
+        generatedLight = obj.GetComponent<LightController>();
+
+        if (generatedLight != null)
+            generatedLight.SetLightState(enabled);
+
+        return generatedLight;
+    }
 }

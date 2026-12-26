@@ -1,5 +1,4 @@
 using System.Collections;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public enum MusicState
@@ -14,6 +13,27 @@ public enum MusicState
 
 public class AudioManager : MonoBehaviour
 {
+    private const string MasterVolumePreference = "GlobalVolume";
+
+    public static float MasterVolume => Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumePreference, .75f));
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ApplySavedVolume()
+    {
+        AudioListener.volume = MasterVolume;
+    }
+
+    public static void SetMasterVolume(float value)
+    {
+        value = Mathf.Clamp01(value);
+        if (Mathf.Approximately(value, MasterVolume))
+            return;
+
+        AudioListener.volume = value;
+        PlayerPrefs.SetFloat(MasterVolumePreference, value);
+        PlayerPrefs.Save();
+    }
+
 
     [Header("Referencias")]
     private Transform player;
@@ -53,6 +73,7 @@ public class AudioManager : MonoBehaviour
     private AudioSource inactiveSource;
 
     private Coroutine fadeCoroutine;
+    private bool dinamicMusicEnabled = true;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
@@ -73,7 +94,7 @@ public class AudioManager : MonoBehaviour
 
     void UpdateMusicState()
     {
-        if (GameController.IsPaused)
+        if (GameController.IsPaused || !dinamicMusicEnabled)
             return;
 
         if (player == null || enemy == null)
@@ -213,5 +234,13 @@ public class AudioManager : MonoBehaviour
     public void SetEnemy(Transform enemyTransform)
     {
         enemy = enemyTransform;
+    }
+
+    public void PlayersDeath(float delay)
+    {
+        dinamicMusicEnabled = false;
+        activeSource.Stop();
+
+        Invoke(nameof(PlayerWon), delay);
     }
 }

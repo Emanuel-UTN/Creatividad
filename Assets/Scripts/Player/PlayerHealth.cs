@@ -36,11 +36,24 @@ public class PlayerHealth : MonoBehaviour
         if (lowHealthEffects != null) lowHealthEffects.SetHealth(currentHealth, maxHealth);
     }
 
+    public bool RestoreHealth(float amount)
+    {
+        if (GameController.IsPaused || GameController.IsCreativoEnabled)
+            return false;
+
+        if (currentHealth + amount > maxHealth)
+            return false;
+
+        currentHealth += amount;
+        if (lowHealthEffects != null)
+            lowHealthEffects.SetHealth(currentHealth, maxHealth);
+        return true;
+    }
+
     private void Die()
     {
         // Handle player death (e.g., play animation, reload scene, etc.)
         Debug.Log("Player has died.");
-        GameController.ResetRuntimeState();
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); // Reload the current scene
+        GameController.gameController.PlayersDie();
     }
 }

@@ -5,6 +5,7 @@ public abstract class PuzzleBase : MonoBehaviour
 {
     protected MazeRoom room;
     protected SpawnUtils spawnUtils;
+    protected List<LightController> lights = new List<LightController>();
 
     [Header("Prefabs")]
     public GameObject keyPrefab;
@@ -43,8 +44,7 @@ public abstract class PuzzleBase : MonoBehaviour
         if (keyPrefab == null)
             return;
 
-        GameObject key = Instantiate(keyPrefab, position + Vector3.up * 0.5f, Quaternion.identity);
-        key.transform.rotation = Quaternion.Euler(90, 0, 0);
+        Instantiate(keyPrefab, position + Vector3.up * 0.5f, Quaternion.identity);
     }
 
     protected void Shuffle<T>(List<T> list)
@@ -55,6 +55,23 @@ public abstract class PuzzleBase : MonoBehaviour
             T temp = list[i];
             list[i] = list[j];
             list[j] = temp;
+        }
+    }
+
+    protected void SpawnLights(GameObject lightPrefab, Quaternion rotation, int count)
+    {
+        List<int> possibilities = new List<int>();
+        for (int i = 0; i < room.cells.Count; i++)
+            possibilities.Add(i);
+
+        for (int i = 0; i < count; i++)
+        {
+            int randomIndex = Random.Range(0, possibilities.Count);
+            int cellIndex = possibilities[randomIndex];
+            possibilities.RemoveAt(randomIndex);
+
+            MazeCell cell = room.cells[cellIndex];
+            lights.Add(cell.CreateLight(lightPrefab, rotation));
         }
     }
 }

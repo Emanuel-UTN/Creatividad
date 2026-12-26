@@ -536,6 +536,17 @@
                 },
                 {
                     "name": "",
+                    "id": "14fa1c4e-cc47-4221-9a58-f1880311ac15",
+                    "path": "<Keyboard>/p",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Pause",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "2a57299a-0137-4b33-a1a5-cf8eebd19321",
                     "path": "<Keyboard>/r",
                     "interactions": "",

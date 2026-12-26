@@ -5,7 +5,9 @@ using System.Collections;
 public class TerminalPuzzle : PuzzleBase
 {
     public GameObject terminalPrefab;
+    public GameObject terminalOutOfServicePrefab;
     public GameObject centralTerminalPrefab;
+    public GameObject labLightPrefab;
 
     private List<TerminalNode> terminalNodes = new List<TerminalNode>();
     private List<TerminalNode> terminalsToActivate;
@@ -16,10 +18,17 @@ public class TerminalPuzzle : PuzzleBase
     public int numberOfTerminals = 6;
     public int numberOfTerminalsToActivate = 3;
 
+    public override void Initialize(MazeRoom room, SpawnUtils spawnUtils)
+    {
+        room.roomType = RoomType.TerminalPuzzle;
+        base.Initialize(room, spawnUtils);
+    }
+
     public override void StartPuzzle()
     {
         SpawnTerminals();
         SpawnCentralTerminal();
+        SpawnLights(labLightPrefab, Quaternion.Euler(90, 0, 0), 3);
     }
 
     void SpawnTerminals()
@@ -33,6 +42,11 @@ public class TerminalPuzzle : PuzzleBase
                 node.Initialize(this, possibleCodes[terminalNodes.Count]);
                 terminalNodes.Add(node);
             }
+        });
+
+        spawnUtils.SpawnObjects(terminalOutOfServicePrefab, 1, room.cells).ForEach(obj =>
+        {
+            obj.transform.SetParent(transform);
         });
     }
 

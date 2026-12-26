@@ -13,6 +13,7 @@ public class BioSample : PuzzleObject
     private SampleType sampleType;
     public SampleType Kind => sampleType;
     private SamplePuzzle puzzle;
+    public MeshRenderer sampleRenderer;
 
     public Material[] sampleMaterials = new Material[4];
 
@@ -23,7 +24,7 @@ public class BioSample : PuzzleObject
 
         transform.position += transform.forward * 0.5f;
 
-        transform.GetChild(1).GetComponent<MeshRenderer>().material = sampleMaterials[(int)sampleType];
+        sampleRenderer.material = sampleMaterials[(int)sampleType];
     }
 
     public override void Interact()

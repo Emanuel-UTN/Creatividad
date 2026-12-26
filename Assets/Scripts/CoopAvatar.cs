@@ -4,17 +4,18 @@ public sealed class CoopAvatar : MonoBehaviour
 {
     Transform leftArm, rightArm, leftLeg, rightLeg, figure;
     GameObject lamp;
+    Light beam;
     Vector3 target;
-    float targetYaw, stride;
+    float targetYaw, targetPitch, stride;
     bool down, hidden;
     Renderer[] renderers;
     Material suit, dark, visor, glow;
 
-    public static CoopAvatar Create(int id)
+    public static CoopAvatar Create(int id, Light flashlight = null)
     {
         GameObject root = new GameObject("CoopAvatar_" + id);
         CoopAvatar avatar = root.AddComponent<CoopAvatar>();
-        avatar.Build(id);
+        avatar.Build(flashlight);
         return avatar;
     }
 
@@ -50,7 +51,7 @@ public sealed class CoopAvatar : MonoBehaviour
         return pivot.transform;
     }
 
-    void Build(int id)
+    void Build(Light flashlight)
     {
 
         suit = Material(new Color(0.88f, 0.86f, 0.80f));
@@ -79,21 +80,46 @@ public sealed class CoopAvatar : MonoBehaviour
         var tail = Part("Tail", PrimitiveType.Capsule, figure, new Vector3(.35f,.34f,-.36f), new Vector3(.23f,.35f,.23f), suit);
         tail.localRotation = Quaternion.Euler(55,0,-45);
         lamp = Part("Lamp", PrimitiveType.Sphere, figure, new Vector3(.26f,.79f,.30f), new Vector3(.09f,.09f,.09f), glow).gameObject;
+        lamp.SetActive(false);
+        if (flashlight != null)
+        {
+            var beamObject = new GameObject("FlashlightBeam");
+            beamObject.transform.SetParent(transform, false);
+            beamObject.transform.localPosition = new Vector3(.26f, .34f, .38f);
+            beam = beamObject.AddComponent<Light>();
+            beam.enabled = false;
+            beam.type = LightType.Spot;
+            beam.lightUnit = flashlight.lightUnit;
+            beam.enableSpotReflector = flashlight.enableSpotReflector;
+            beam.color = flashlight.color;
+            var controller = flashlight.GetComponentInParent<PlayerFlashlightController>();
+            beam.intensity = controller != null ? controller.BaseLightIntensity : flashlight.intensity;
+            beam.cookie = flashlight.cookie;
+            beam.range = flashlight.range;
+            beam.spotAngle = flashlight.spotAngle;
+            beam.innerSpotAngle = flashlight.innerSpotAngle;
+            beam.cullingMask = flashlight.cullingMask;
+            beam.renderingLayerMask = flashlight.renderingLayerMask;
+            beam.shadows = CoopGraphics.Lightweight ? LightShadows.None : LightShadows.Hard;
+        }
         leftArm = Limb("LeftArm", new Vector3(-.40f, 1.04f, 0), suit);
         rightArm = Limb("RightArm", new Vector3(.40f, 1.04f, 0), suit);
         leftLeg = Limb("LeftLeg", new Vector3(-.20f, .54f, 0), suit);
         rightLeg = Limb("RightLeg", new Vector3(.20f, .54f, 0), suit);
-        renderers = GetComponentsInChildren<Renderer>();
+        renderers = GetComponentsInChildren<Renderer>(true);
         target = transform.position;
     }
 
-    public void Pose(Vector3 position, float yaw, bool lightOn, bool down, bool hidden)
+    public void Pose(Vector3 position, float yaw, bool lightOn, bool down, bool hidden, float pitch = 0f)
     {
         target = position;
         targetYaw = yaw;
+        targetPitch = pitch;
         this.down = down;
         this.hidden = hidden;
-        lamp.SetActive(lightOn);
+        lamp.SetActive(lightOn && !down && !hidden);
+        if (beam != null)
+            beam.enabled = lamp.activeSelf;
     }
 
     void Update()
@@ -102,6 +128,8 @@ public sealed class CoopAvatar : MonoBehaviour
         float blend = 1f - Mathf.Exp(-12f * Time.deltaTime);
         transform.position = Vector3.Lerp(transform.position, target, blend);
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, targetYaw, 0), blend);
+        if (beam != null)
+            beam.transform.localRotation = Quaternion.Slerp(beam.transform.localRotation, Quaternion.Euler(targetPitch, 0f, 0f), blend);
         stride += Time.deltaTime * Mathf.Clamp(distance * 22f, 0f, 10f);
         float swing = Mathf.Sin(stride) * Mathf.Clamp01(distance * 5f) * 35f;
         leftArm.localRotation = Quaternion.Euler(swing, 0, 0);

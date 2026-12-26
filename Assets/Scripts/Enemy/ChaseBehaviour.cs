@@ -105,6 +105,13 @@ public class ChaseBehaviour : Behaviour
         if (player == null)
             return;
 
+        if (EnemyController.CoopTargets != null && (currentPlayer != player || state != ChaseState.Chase))
+        {
+            hasPreviousPlayerPosition = false;
+            hasBeforePreviousPlayerPosition = false;
+            lastKnownPlayerMoveDirection = Vector3.zero;
+        }
+
         currentPlayer = player;
 
         Vector3 currentPlayerPosition = player.position;
@@ -375,6 +382,29 @@ public class ChaseBehaviour : Behaviour
         }
 
         state = ChaseState.GoToCupboard;
+    }
+
+    public void OnCoopSurvivorLocated(Transform survivor)
+    {
+        MazeCell enemyCell = ResolveCell(enemyTransform.position);
+        MazeCell survivorCell = ResolveCell(survivor.position);
+        if (enemyCell != null && enemyCell == survivorCell)
+        {
+            currentPlayer = survivor;
+            targetNoiseCell = survivorCell;
+            noiseTarget.position = survivor.position;
+            pathCells.Clear();
+            pathCellIndex = 0;
+            state = ChaseState.GoToNoise;
+            return;
+        }
+
+        // Keep following the current route while the survivor stays in its destination cell.
+        if (state == ChaseState.GoToNoise && currentPlayer == survivor &&
+            survivorCell != null && targetNoiseCell == survivorCell)
+            return;
+
+        OnPlayerHeardNoise(survivor.position, survivor);
     }
 
     public void OnPlayerHeardNoise(Vector3 noisePosition, Transform player)

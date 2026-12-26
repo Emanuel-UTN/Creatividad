@@ -5,14 +5,10 @@ public class PauseMenuController : MonoBehaviour
 {
     [SerializeField] private string menuSceneName = "Menu Scene";
 
-    private float globalVolume = 0.75f;
     private float mouseSensitivity = 0.1f;
 
     private void Awake()
     {
-        globalVolume = PlayerPrefs.GetFloat("GlobalVolume", 0.75f);
-        AudioListener.volume = globalVolume;
-
         mouseSensitivity = PlayerPrefs.GetFloat("MouseSensitivity", 0.1f);
     }
 
@@ -91,17 +87,10 @@ public class PauseMenuController : MonoBehaviour
         float itemY = panelRect.y + 70f;
         float itemHeight = 44f;
 
-        // --- SLIDER VOLUMEN ---
+        float globalVolume = AudioManager.MasterVolume;
         GUI.Label(new Rect(itemX, itemY, itemWidth, 24f), $"Volumen: {Mathf.RoundToInt(globalVolume * 100f)}%", labelStyle);
         itemY += 26f;
-        float newVolume = GUI.HorizontalSlider(new Rect(itemX, itemY + 8f, itemWidth, 20f), globalVolume, 0f, 1f);
-        if (!Mathf.Approximately(newVolume, globalVolume))
-        {
-            globalVolume = newVolume;
-            AudioListener.volume = globalVolume;
-            PlayerPrefs.SetFloat("GlobalVolume", globalVolume);
-            PlayerPrefs.Save();
-        }
+        AudioManager.SetMasterVolume(GUI.HorizontalSlider(new Rect(itemX, itemY + 8f, itemWidth, 20f), globalVolume, 0f, 1f));
         itemY += 34f;
 
         // --- SLIDER SENSIBILIDAD ---
@@ -130,7 +119,7 @@ public class PauseMenuController : MonoBehaviour
         if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), CreativoText, buttonStyle))
             ToggleCreativo();
 
-        GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), "ESC para pausar o reanudar", infoStyle);
+        GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), "ESC o P para pausar o reanudar", infoStyle);
     }
 
     private void PauseGame()

@@ -14,6 +14,7 @@ public static class CoopPuzzle
         foreach (var item in Object.FindObjectsByType<LightReceiver>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
         foreach (var item in Object.FindObjectsByType<Valve>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
         foreach (var item in Object.FindObjectsByType<Door>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<FirstAidKit>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
         foreach (var item in Object.FindObjectsByType<DoorKey>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
     }
     private static string PathOf(Transform t)
@@ -43,6 +44,18 @@ public static class CoopPuzzle
         if (p.Length != 3) return;
         Transform target = Find(p[2]);
         if (target == null) return;
+        if (p[0]=="kit")
+        {
+            string key = "kit|" + p[2];
+            if (claimed.Contains(key)) return;
+            if (!int.TryParse(p[1], out int id) || !Coop.TryHeal(id, target.GetComponent<FirstAidKit>()))
+            {
+                pending.Remove(key);
+                Coop.SendEvent("puzzle-retry|" + data);
+                return;
+            }
+            claimed.Add(key);
+        }
         if (p[0]=="door" && PlayerController.playerController.KeyCount<=0) {
             pending.Remove("door|"+p[2]);
             Coop.SendEvent("puzzle-retry|"+data);
@@ -58,7 +71,8 @@ public static class CoopPuzzle
         if (target == null) return;
         bool owner = p[1] == Coop.Id.ToString();
         if (owner) pending.Remove(p[0] + "|" + p[2]);
-        if (p[0]=="node") target.GetComponent<TerminalNode>()?.ApplyCoop();
+        if (p[0]=="kit" && target.GetComponent<FirstAidKit>()) Object.Destroy(target.gameObject);
+        else if (p[0]=="node") target.GetComponent<TerminalNode>()?.ApplyCoop();
         else if (p[0]=="terminal") target.GetComponent<CentralTerminal>()?.ApplyCoop();
         else if (p[0]=="sample") target.GetComponent<BioSample>()?.ApplyCoop();
         else if (p[0]=="bio") target.GetComponent<BioTerminal>()?.ApplyCoop();

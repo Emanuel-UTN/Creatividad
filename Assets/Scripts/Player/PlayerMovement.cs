@@ -119,7 +119,7 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
-        if (GameController.IsPaused || Coop.Frozen)
+        if (GameController.IsPaused || Coop.Frozen || GameController.IsDead)
             return;
 
         // Re-lock cursor on click in WebGL/Browser if it gets unlocked during gameplay

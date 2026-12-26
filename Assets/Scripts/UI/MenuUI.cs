@@ -12,7 +12,7 @@ public class MenuUI : MonoBehaviour
     [SerializeField] private string hintText = "Vas a aprender todo jugando: la puerta te dice cuantas llaves necesita cuando la encuentres.";
     private bool showHowToPlay, lobby, settings;
     private Font menuFont;
-    private float volume, sensitivity;
+    private float sensitivity;
     private string copiedAddress = "";
     private string address = "";
     private string invitation = "";
@@ -57,9 +57,7 @@ public class MenuUI : MonoBehaviour
 #if !UNITY_WEBGL || UNITY_EDITOR
         menuFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Serif" }, 30);
 #endif
-        volume = PlayerPrefs.GetFloat("GlobalVolume", .75f);
         sensitivity = PlayerPrefs.GetFloat("MouseSensitivity", .1f);
-        AudioListener.volume = volume;
         backdrop = Resources.Load<Texture2D>("MenuBackground");
         panel = Solid(new Color(.025f,.045f,.052f,.94f));
         normalButton = Solid(new Color(.10f,.21f,.22f,1));
@@ -104,14 +102,17 @@ public class MenuUI : MonoBehaviour
             GUILayout.Space(12);
         }
         if (settings)
-        {
             GUILayout.Label("AJUSTES", heading);
-            GUILayout.Label("Volumen  " + Mathf.RoundToInt(volume * 100) + "%", body);
-            float nextVolume = GUILayout.HorizontalSlider(volume, 0f, 1f);
-            if (!Mathf.Approximately(nextVolume, volume)) {
-                volume = nextVolume; AudioListener.volume = volume;
-                PlayerPrefs.SetFloat("GlobalVolume", volume);
-            }
+        else if (lobby)
+        {
+            GUILayout.Label("COOPERATIVO  ·  2 A 4", heading);
+            GUILayout.Label("Reúnan las llaves y lleguen juntos a la salida. Mantené R junto a un compañero para reanimarlo.", body);
+        }
+        float volume = AudioManager.MasterVolume;
+        GUILayout.Label("Volumen  " + Mathf.RoundToInt(volume * 100) + "%", body);
+        AudioManager.SetMasterVolume(GUILayout.HorizontalSlider(volume, 0f, 1f));
+        if (settings)
+        {
             GUILayout.Space(12);
             GUILayout.Label("Sensibilidad del mouse  " + sensitivity.ToString("F2"), body);
             float nextSensitivity = GUILayout.HorizontalSlider(sensitivity, .02f, .4f);
@@ -121,7 +122,7 @@ public class MenuUI : MonoBehaviour
             GUILayout.Space(12);
             bool light = GUILayout.Toggle(CoopGraphics.Lightweight, " Gráficos ligeros para equipos con GPU integrada");
             if (light != CoopGraphics.Lightweight) CoopGraphics.SetLightweight(light);
-            GUILayout.Label("En partida, apretá Esc para abrir la pausa.", body);
+            GUILayout.Label("En partida, apretá Esc o P para abrir la pausa.", body);
             if (GUILayout.Button("Volver", button)) { PlayerPrefs.Save(); settings = false; }
         }
         else if (!lobby)
@@ -131,15 +132,13 @@ public class MenuUI : MonoBehaviour
             if (GUILayout.Button(showHowToPlay ? "Ocultar cómo se juega" : "Cómo se juega", button)) showHowToPlay = !showHowToPlay;
             GUILayout.Space(8);
             GUILayout.Label(objectiveText, body);
-            if (showHowToPlay) GUILayout.Label(hintText + "\n\nEsc: pausa | Click: empezar | En la partida: exploracion, sigilo y linterna.", body);
+            if (showHowToPlay) GUILayout.Label(hintText + "\n\nEsc o P: pausa | Click: empezar | En la partida: exploracion, sigilo y linterna.", body);
             GUILayout.Space(10);
             if (GUILayout.Button("Ajustes", button)) settings = true;
             if (GUILayout.Button("Salir", button)) QuitGame();
         }
         else
         {
-            GUILayout.Label("COOPERATIVO  ·  2 A 4", heading);
-            GUILayout.Label("Reúnan las llaves y lleguen juntos a la salida. Mantené R junto a un compañero para reanimarlo.", body);
             GUILayout.Space(10);
             if (Coop.Checking || (Coop.Connected && (Coop.Host ? !Coop.Listening : Coop.Count == 0)))
             {

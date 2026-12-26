@@ -28,6 +28,7 @@ public class PlayerFlashlightController : MonoBehaviour
     private bool isBoostingFlashlight;
     private bool flashlightCanTurnOn = true;
 
+    public float BaseLightIntensity => baseLightIntensity;
     public float CurrentFlashlightBattery => flashlightBattery;
     public float MaxFlashlightBattery => maxFlashlightBattery;
     public float FlashlightBatteryNormalized =>

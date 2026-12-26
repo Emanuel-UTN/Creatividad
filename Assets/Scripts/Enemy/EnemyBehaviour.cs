@@ -46,6 +46,9 @@ public class EnemyBehaviour : MonoBehaviour
     private bool runBlockedByExhaustion;
     private float baseWalkSpeed;
     private float stunTimer;
+    private const float CoopRetargetInterval = 0.75f;
+    private bool findingCoopSurvivor;
+    private float nextCoopRetargetTime;
 
     public bool IsRunning => isRunning;
     public bool IsChasing => state == EnemyState.Chase;
@@ -113,8 +116,10 @@ public class EnemyBehaviour : MonoBehaviour
             return;
         }
 
-        bool seesPlayer = EnemyController.CoopTargets != null ? SelectVisibleCoopTarget() : CanSeePlayer();
-        UpdateDetectionState(seesPlayer);
+        if (EnemyController.CoopTargets != null)
+            UpdateCoopDetection();
+        else
+            UpdateDetectionState(CanSeePlayer());
 
         bool runningWithStamina = state == EnemyState.Chase
             ? UpdateChaseMovement(deltaTime)
@@ -244,45 +249,65 @@ public class EnemyBehaviour : MonoBehaviour
         if (EnemyController.CoopTargets == null || chaseBehaviour == null || patrolBehaviour == null)
             return;
 
-        // Drop the previous pursuit immediately. Preserve line of sight priority.
+        if (player == fallen)
+            AssignTarget(null);
+
+        findingCoopSurvivor = true;
+        nextCoopRetargetTime = 0f;
         sawPlayerLastFrame = false;
-        if (SelectVisibleCoopTarget())
+        movement.moveToTarget = false;
+        movement.rotateTowardsTarget = false;
+        GameController.gameController?.SetChaseMusic(false);
+    }
+
+    private void UpdateCoopDetection()
+    {
+        Transform[] targets = EnemyController.CoopTargets() ?? System.Array.Empty<Transform>();
+        if (SelectVisibleCoopTarget(targets))
         {
+            findingCoopSurvivor = false;
             UpdateDetectionState(true);
             return;
         }
 
+        if (!findingCoopSurvivor)
+        {
+            UpdateDetectionState(false);
+            return;
+        }
+
+        if (Time.time < nextCoopRetargetTime && player && System.Array.IndexOf(targets, player) >= 0)
+            return;
+
+        nextCoopRetargetTime = Time.time + CoopRetargetInterval;
         Transform nearest = null;
         float distance = float.PositiveInfinity;
-        foreach (Transform candidate in EnemyController.CoopTargets())
+        foreach (Transform candidate in targets)
         {
-            if (!candidate || candidate == fallen) continue;
+            if (!candidate || IsHidden(candidate)) continue;
             float d = (candidate.position - transform.position).sqrMagnitude;
             if (d < distance) { nearest = candidate; distance = d; }
         }
-        player = nearest;
-        playerController = nearest ? nearest.GetComponent<PlayerController>() : null;
-        playerMovement = nearest ? nearest.GetComponent<PlayerMovement>() : null;
-        GameController.gameController?.SetChaseMusic(false);
+
+        AssignTarget(nearest);
         if (nearest)
         {
-            // Search along the maze paths to a single snapshot, without tracking through walls.
             SetState(EnemyState.Chase);
-            chaseBehaviour.OnPlayerHeardNoise(nearest.position, nearest);
+            chaseBehaviour.OnCoopSurvivorLocated(nearest);
         }
-        else
+        else if (state == EnemyState.Chase)
         {
             SetState(EnemyState.Patrol);
             patrolBehaviour.ResetToClosestPoint();
         }
     }
 
-    private bool SelectVisibleCoopTarget()
+    private bool SelectVisibleCoopTarget(Transform[] targets)
     {
         Transform original = player;
         Transform best = null;
         float bestDistance = float.PositiveInfinity;
-        foreach (Transform target in EnemyController.CoopTargets() ?? System.Array.Empty<Transform>())
+        foreach (Transform target in targets)
         {
             if (target == null) continue;
             player = target;
@@ -291,10 +316,20 @@ public class EnemyBehaviour : MonoBehaviour
             float distance = (target.position - transform.position).sqrMagnitude;
             if (distance < bestDistance) { best = target; bestDistance = distance; }
         }
-        player = best != null ? best : original;
-        playerController = player != null ? player.GetComponent<PlayerController>() : null;
-        playerMovement = player != null ? player.GetComponent<PlayerMovement>() : null;
+        AssignTarget(best != null ? best : original);
         return best != null;
+    }
+
+    private void AssignTarget(Transform target)
+    {
+        player = target;
+        playerController = target ? target.GetComponent<PlayerController>() : null;
+        playerMovement = target ? target.GetComponent<PlayerMovement>() : null;
+    }
+
+    private static bool IsHidden(Transform target)
+    {
+        return target.TryGetComponent<PlayerController>(out var controller) && controller.IsHidden;
     }
 
     private bool CanSeePlayer()
@@ -360,7 +395,7 @@ public class EnemyBehaviour : MonoBehaviour
 
     private void HandlePlayerNoise(Vector3 noisePosition, float hearingRange)
     {
-        if (chaseBehaviour == null)
+        if (chaseBehaviour == null || findingCoopSurvivor)
             return;
 
         if (player == null && EnemyController.CoopTargets == null)

@@ -336,6 +336,7 @@ MonoBehaviour:
   interactionMask:
     serializedVersion: 2
     m_Bits: 64
+  keyCount: 0
 --- !u!114 &9066317190631719063
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -425,7 +426,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: dc39ce780d1147349b7ddf57c4efcf43, type: 3}
   - {fileID: 8300000, guid: e7c85e649079cdd4bb6f9d09e81fbac9, type: 3}
   - {fileID: 8300000, guid: 4de5a4485b3117747acb264eba0a2a08, type: 3}
-  - {fileID: 8300000, guid: 376956f01297aab4397811e8eb074d6d, type: 3}
+  - {fileID: 8300000, guid: a5484716647e90243b32f6fc1a1db7c9, type: 3}
 --- !u!114 &6158549430233471493
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -848,7 +849,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0450495c39bd34947b4fcbb43c4d39b4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FlashlightController
-  cameraTransform: {fileID: 3078219622192075529}
   swayAmount: 2
   smoothSpeed: 0.8
   rotationAmount: 2.5
@@ -893,7 +893,7 @@ Light:
   m_InnerSpotAngle: 28
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
-    m_Type: 2
+    m_Type: 0
     m_Resolution: -1
     m_CustomResolution: -1
     m_Strength: 1

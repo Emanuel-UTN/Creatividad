@@ -23,6 +23,7 @@ public sealed partial class Coop : MonoBehaviour
         public Vector3 pos,enemy;
         public float yaw,rotation,radius;
         public bool lamp,hidden;
+        public float pitch;
     }
     class Member {
         public int hp=100;
@@ -141,6 +142,7 @@ public sealed partial class Coop : MonoBehaviour
 #endif
         self.wire?.Dispose(); self.wire=null;
         self.checkingVersion=false;
+        self.StopSpectating();
         self.members.Clear();
         self.end=""; self.ready=false; self.enemySeen=false;
         self.assisting=-1;self.progress=0;
@@ -195,7 +197,7 @@ public sealed partial class Coop : MonoBehaviour
         yield return null;
         if(!Active || !game)yield break;
         foreach(var kv in members)if(kv.Key!=Id){
-            var a=CoopAvatar.Create(kv.Key);
+            var a=CoopAvatar.Create(kv.Key,lamp);
             a.transform.position=local.transform.position;
             kv.Value.avatar=a; kv.Value.body=a.transform;
         }
@@ -222,6 +224,15 @@ public sealed partial class Coop : MonoBehaviour
         members[p.id].exited=p.n==1;
         if(Host)Send(p);
     }
+    internal static bool TryHeal(int id, FirstAidKit kit)
+    {
+        if (!Active || !Host || !self.ready || !kit || !self.members.TryGetValue(id, out var m)
+            || !m.body || m.hp <= 0 || m.hp >= 100 || m.hidden
+            || (m.body.position - kit.transform.position).sqrMagnitude > 9f) return false;
+        self.Health(id, Mathf.Min(100, m.hp + Mathf.RoundToInt(kit.healthAmount)));
+        return true;
+    }
+
     void Health(int i,int hp){
         if(end!="")return;
         if(Host)Send(new Packet{op="hp",id=i,n=hp});
@@ -234,6 +245,7 @@ public sealed partial class Coop : MonoBehaviour
     void Finish(string text){
         if(end!="")return;
         end=text;
+        StopSpectating();
         if(Host)Send(new Packet{op="end",data=text});
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
@@ -326,7 +338,8 @@ public sealed partial class Coop : MonoBehaviour
             case "pose":
                 if(p.id==Id || !m.avatar || !(p.pos.sqrMagnitude<1e9f))return;
                 m.hidden=p.hidden;
-                m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden);
+                p.pitch = p.pitch >= -90f && p.pitch <= 90f ? p.pitch : 0f;
+                m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch);
                 if(Host && members.Count>2){
                     string pose=JsonUtility.ToJson(p);
                     foreach(int recipient in members.Keys)
@@ -362,6 +375,7 @@ public sealed partial class Coop : MonoBehaviour
         if(Time.unscaledTime>=nextSend){
             nextSend=Time.unscaledTime+.05f;
             Send(new Packet{op="pose",id=Id,pos=local.transform.position,yaw=local.transform.eulerAngles.y,
+                pitch=lamp ? Mathf.DeltaAngle(0f,lamp.transform.eulerAngles.x) : 0f,
                 hidden=me.hidden,lamp=lamp && lamp.isActiveAndEnabled && lamp.intensity>0,
                 enemy=game.enemy.transform.position,rotation=game.enemy.transform.eulerAngles.y});
         }
@@ -401,7 +415,7 @@ public sealed partial class Coop : MonoBehaviour
             }
             return;
         }
-        string msg=!ready?"Esperando al equipo…":Frozen?"Caíste · Un compañero puede reanimarte":
+        string msg=!ready?"Esperando al equipo…":Frozen?SpectatorHint():
             assisting>=0?"Mantené R para reanimar · "+(int)(progress*50)+"%":
             "Equipo "+Count+"   ·   En la salida "+members.Values.Count(m=>m.exited)+"/"+Count+"   ·   Caídos "+members.Values.Count(m=>m.hp==0);
         GUI.Box(new Rect(x-210,12,420,36),msg,style);

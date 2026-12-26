@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Video;
 
 [RequireComponent(typeof(MazeGenerator))]
 public class GameController : MonoBehaviour
@@ -9,10 +10,18 @@ public class GameController : MonoBehaviour
     public static GameController gameController;
     public static bool IsPaused { get; private set; }
     public static bool IsCreativoEnabled { get; private set; }
+    public static bool IsDead { get; private set; }
+
+    [SerializeField]
+    private PauseMenuController pauseMenu;
+    [SerializeField]
+    private StartUI startUI;
+
     [Header("GameObjects")]
     public GameObject player;
     public GameObject[] enemies;
     public GameObject enemy;
+    public GameObject cartaPrefab;
 
     [Header("Actions")]
     public bool resetGame = false;
@@ -43,18 +52,31 @@ public class GameController : MonoBehaviour
         }
 
         audioManager = GetComponentInChildren<AudioManager>();
-        if (GetComponent<PauseMenuController>() == null)
-            gameObject.AddComponent<PauseMenuController>();
+        // The scene's legacy pause panel is inactive. Keep the co-op overlay on an active object.
+        pauseMenu = GetComponent<PauseMenuController>() ?? gameObject.AddComponent<PauseMenuController>();
     }
 
     public void Initialize() {
         mazeGenerator = GetComponent<MazeGenerator>();
-        player = Instantiate(player, MazeController.Grid[0,0].transform.position + Vector3.up * 0.5f, Quaternion.identity);
-        enemy = Instantiate(enemies[Random.Range(0, enemies.Length)], MazeController.Grid[mazeGenerator.width - 1, mazeGenerator.height - 1].transform.position, Quaternion.identity);
+        if (player != null)
+        {
+            player = Instantiate(player, MazeController.Grid[0,0].transform.position + Vector3.up * 0.5f, Quaternion.identity);
+            audioManager.SetPlayer(player.transform);
+        }
 
-        audioManager.SetPlayer(player.transform);
+        if (cartaPrefab != null)
+        {
+            Instantiate(cartaPrefab, MazeController.Grid[0,0].transform.position + Vector3.up * 0.5f + Vector3.forward * 1.5f, Quaternion.identity);
+        }
+
+        enemy = Instantiate(enemies[Random.Range(0, enemies.Length)], MazeController.Grid[mazeGenerator.width - 1, mazeGenerator.height - 1].transform.position, Quaternion.identity);
         audioManager.SetEnemy(enemy.transform);
         Coop.Spawn(this);
+        if (startUI)
+        {
+            if (Coop.Active) startUI.gameObject.SetActive(false);
+            else startUI.Initialize();
+        }
     }
 
     void Update()
@@ -69,10 +91,18 @@ public class GameController : MonoBehaviour
 
     public void PlayerWin(){
         if (Coop.Active) { Coop.ExitZone(true); return; }
+        if (IsDead) return;
+        IsDead = true;
+
+        SetPaused(true);
+        PlayerUI.playerUI?.gameObject.SetActive(false);
+        if (startUI) startUI.gameObject.SetActive(false);
+
+        Destroy(enemy);
+
         Debug.Log("¡Has ganado!");
         audioManager.PlayerWon();
-        ResetRuntimeState();
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); // Reinicia la escena actual
+        WinController.Instance.InitWin();
     }
 
     public void OpenDoor(float timeToOpen) {
@@ -124,8 +154,54 @@ public class GameController : MonoBehaviour
     {
         SetPaused(false);
         SetCreativoEnabled(false);
+        IsDead = false;
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+    }
+
+    public void PlayersDie()
+    {
+        if (IsDead) return;
+        IsDead = true;
+
+        VideoClip deathClip = null;
+        if (enemy != null)
+        {
+            var enemyController = enemy.GetComponent<EnemyController>();
+            if (enemyController != null)
+                deathClip = enemyController.screamerClip;
+            Destroy(enemy);
+        }
+
+        SetPaused(true);
+
+        float clipLength = 2f;
+        try {
+            if (deathClip != null)
+                clipLength = (float)deathClip.length;
+        } catch {}
+
+        if (deathClip != null && PlayerUI.playerUI != null)
+        {
+            PlayerUI.playerUI.PlayScreamer(deathClip);
+            if (audioManager != null)
+                audioManager.PlayersDeath(clipLength);
+        }
+        else if (PlayerUI.playerUI != null)
+        {
+            PlayerUI.playerUI.ShowDeathMenu();
+        }
+    }
+
+    public void TogglePause()
+    {
+        if (pauseMenu == null)
+            pauseMenu = GetComponent<PauseMenuController>() ?? FindAnyObjectByType<PauseMenuController>();
+
+        if (pauseMenu != null)
+            pauseMenu.TogglePause();
+        else
+            Debug.LogWarning("No PauseMenuController assigned or found.");
     }
 }

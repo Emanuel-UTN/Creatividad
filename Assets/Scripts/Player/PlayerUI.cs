@@ -1,7 +1,7 @@
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
 public class PlayerUI : MonoBehaviour
 {
@@ -36,6 +36,10 @@ public class PlayerUI : MonoBehaviour
     [Header("Sample")]
     public TMP_Text sampleTypeText;
 
+    [Header("Screamer")]
+    public VideoPlayer videoPlayer;
+    public GameObject deathMenu;
+
     void Start()
     {
         if (playerUI == null)
@@ -60,6 +64,8 @@ public class PlayerUI : MonoBehaviour
         batteryCountText.text = "0";
 
         TryAssignPlayerController(true);
+
+        videoPlayer.gameObject.SetActive(false);
     }
 
     void Update()
@@ -162,5 +168,53 @@ public class PlayerUI : MonoBehaviour
     {
         if (batteryCountText != null)
             batteryCountText.text = $"{count}";
+    }
+
+    public void PlayScreamer(VideoClip clip)
+    {
+        if (videoPlayer == null || clip == null)
+        {
+            ShowDeathMenu();
+            return;
+        }
+
+        try {
+            videoPlayer.gameObject.SetActive(true);
+            videoPlayer.clip = clip;
+            videoPlayer.Play();
+            videoPlayer.isLooping = false;
+            Cursor.visible = false;
+
+            float clipLength = 2f;
+            try { clipLength = (float)clip.length; } catch {}
+
+            DeathMenu.Instance?.InitializeRestart();
+            videoPlayer.loopPointReached += (vp) => {
+                ShowDeathMenu();
+            };
+        } catch (System.Exception e) {
+            Debug.LogWarning("Error playing screamer: " + e.Message);
+            ShowDeathMenu();
+        }
+    }
+
+    public void ShowDeathMenu()
+    {
+        Time.timeScale = 0f;
+        gameObject.SetActive(false);
+
+        if (DeathMenu.Instance != null)
+            DeathMenu.Instance.ShowMenu();
+        else if (deathMenu != null)
+            deathMenu.SetActive(true);
+        else
+        {
+            DeathMenu fallbackMenu = FindAnyObjectByType<DeathMenu>(FindObjectsInactive.Include);
+            if (fallbackMenu != null)
+                fallbackMenu.ShowMenu();
+        }
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 }
