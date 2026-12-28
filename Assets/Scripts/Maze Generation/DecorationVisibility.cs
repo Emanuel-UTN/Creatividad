@@ -7,16 +7,20 @@ public sealed class DecorationVisibility : MonoBehaviour
     private const float HideDistance = 40f;
     private const float ShowDistance = 36f;
     private const float AlwaysVisibleDistance = 7f;
-    private const int ObjectsPerFrame = 6;
+    private const int MinimumObjectsPerFrame = 6;
+    private const int MaximumObjectsPerFrame = 48;
+    private const float TargetRefreshSeconds = .3f;
     private const int LightsPerFrame = 3;
     private const float LightHideMargin = 50f;
     private const float LightShowMargin = 45f;
     private const float WallMargin = .08f;
     private readonly List<Entry> entries = new List<Entry>();
     private readonly HashSet<Collider> walls = new HashSet<Collider>();
+    private readonly HashSet<Renderer> registeredRenderers = new HashSet<Renderer>();
     private readonly List<LightEntry> lights = new List<LightEntry>();
     private readonly HashSet<Light> registeredLights = new HashSet<Light>();
     private readonly RaycastHit[] hits = new RaycastHit[64];
+    private readonly Plane[] frustumPlanes = new Plane[6];
     private int nextEntry;
     private int nextLight;
     private Camera currentCamera;
@@ -27,6 +31,7 @@ public sealed class DecorationVisibility : MonoBehaviour
         public Renderer[] renderers;
         public bool[] originalForceOff;
         public bool hidden;
+        public bool worldGeometry;
     }
 
     private sealed class LightEntry
@@ -39,7 +44,7 @@ public sealed class DecorationVisibility : MonoBehaviour
     public void ResetEntries()
     {
         RestoreAll();
-        entries.Clear(); walls.Clear(); lights.Clear(); registeredLights.Clear(); nextEntry = 0; nextLight = 0;
+        entries.Clear(); walls.Clear(); registeredRenderers.Clear(); lights.Clear(); registeredLights.Clear(); nextEntry = 0; nextLight = 0;
         var grid = MazeController.Grid;
         if (grid == null) return;
         foreach (MazeCell cell in grid)
@@ -47,6 +52,8 @@ public sealed class DecorationVisibility : MonoBehaviour
             if (!cell) continue;
             AddWall(cell.wallNorth); AddWall(cell.wallSouth);
             AddWall(cell.wallEast); AddWall(cell.wallWest);
+            // Hide only rendering for the generated cell, keeping all gameplay components active.
+            Register(cell.gameObject, true);
         }
     }
 
@@ -57,14 +64,18 @@ public sealed class DecorationVisibility : MonoBehaviour
             if (box && !box.isTrigger) walls.Add(box);
     }
 
-    public void Register(GameObject obj)
+    public void Register(GameObject obj, bool worldGeometry = false)
     {
         if (!obj) return;
-        var renderers = obj.GetComponentsInChildren<Renderer>(true);
-        if (renderers.Length == 0) return;
+        var found = obj.GetComponentsInChildren<Renderer>(true);
+        var unique = new List<Renderer>(found.Length);
+        foreach (var renderer in found)
+            if (renderer && registeredRenderers.Add(renderer)) unique.Add(renderer);
+        if (unique.Count == 0) return;
+        var renderers = unique.ToArray();
         var original = new bool[renderers.Length];
-        for (int i = 0; i < renderers.Length; i++) original[i] = renderers[i] && renderers[i].forceRenderingOff;
-        entries.Add(new Entry { renderers = renderers, originalForceOff = original });
+        for (int i = 0; i < renderers.Length; i++) original[i] = renderers[i].forceRenderingOff;
+        entries.Add(new Entry { renderers = renderers, originalForceOff = original, worldGeometry = worldGeometry });
     }
 
     public void RegisterLight(Light light)
@@ -82,7 +93,9 @@ public sealed class DecorationVisibility : MonoBehaviour
             nextCameraCheck = Time.unscaledTime + .25f;
         }
         if (!currentCamera) { RestoreAll(); return; }
-        int count = Mathf.Min(ObjectsPerFrame, entries.Count);
+        GeometryUtility.CalculateFrustumPlanes(currentCamera, frustumPlanes);
+        int budget = Mathf.CeilToInt(entries.Count * Time.unscaledDeltaTime / TargetRefreshSeconds);
+        int count = Mathf.Min(entries.Count, Mathf.Clamp(budget, MinimumObjectsPerFrame, MaximumObjectsPerFrame));
         for (int i = 0; i < count; i++)
         {
             if (nextEntry >= entries.Count) nextEntry = 0;
@@ -139,9 +152,16 @@ public sealed class DecorationVisibility : MonoBehaviour
             else bounds.Encapsulate(r.bounds);
         }
         if (!hasBounds) { SetHidden(entry, false); return; }
+        // Unity already excludes off-screen geometry. Restore it so turning the camera does not
+        // retain a stale occlusion result, and avoid unnecessary physics queries.
+        if (!GeometryUtility.TestPlanesAABB(frustumPlanes, bounds))
+        {
+            SetHidden(entry, false);
+            return;
+        }
         float distance = bounds.SqrDistance(origin);
         float limit = entry.hidden ? ShowDistance : HideDistance;
-        bool hidden = distance > limit * limit;
+        bool hidden = !entry.worldGeometry && distance > limit * limit;
         if (!hidden && distance > AlwaysVisibleDistance * AlwaysVisibleDistance)
             hidden = FullyBehindSameWall(origin, bounds);
         SetHidden(entry, hidden);

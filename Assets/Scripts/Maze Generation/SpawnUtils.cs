@@ -70,9 +70,18 @@ public class SpawnUtils : MonoBehaviour
             int spawnCount = Random.Range(minAmount, maxAmount + 1);
 
             var spawned = SpawnObjectsFromSlots(entry.prefab, spawnCount, spawnSlotsBuffer, occupiedSpawnPositionsBuffer);
-            if (entry.visualOnlyDecoration)
-                foreach (var item in spawned) decorationVisibility.Register(item);
+            // Rendering is local; the item, colliders, scripts and shared game state remain active.
+            foreach (var item in spawned) decorationVisibility.Register(item, !entry.visualOnlyDecoration);
         }
+
+        // Puzzle objects can be reparented away from SpawnedObjects while the maze is built.
+        // Only their renderers are culled; their interactions and network state remain active.
+        foreach (var item in FindObjectsByType<PuzzleObject>(FindObjectsInactive.Include))
+            if (item) decorationVisibility.Register(item.gameObject, true);
+        foreach (var item in FindObjectsByType<LightReceiver>(FindObjectsInactive.Include))
+            if (item) decorationVisibility.Register(item.gameObject, true);
+        foreach (var item in FindObjectsByType<DoorKey>(FindObjectsInactive.Include))
+            if (item) decorationVisibility.Register(item.gameObject, true);
     }
 
     public List<GameObject> SpawnObjects(GameObject prefab, int count, List<MazeCell> eligibleCells = null)
