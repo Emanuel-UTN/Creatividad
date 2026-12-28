@@ -1,6 +1,9 @@
 using System;
 using UnityEngine;
 using UnityEngine.Profiling;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+using System.Runtime.InteropServices;
+#endif
 #if !UNITY_WEBGL || UNITY_EDITOR
 using System.Diagnostics;
 #endif
@@ -11,6 +14,21 @@ public sealed class PerformanceOverlay : MonoBehaviour
     private static PerformanceOverlay instance;
     private static bool loaded;
     private static bool enabledOverlay;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessMemoryCounters
+    {
+        public uint size, pageFaultCount;
+        public UIntPtr peakWorkingSet, workingSet, quotaPeakPagedPool, quotaPagedPool;
+        public UIntPtr quotaPeakNonPagedPool, quotaNonPagedPool, pagefileUsage, peakPagefileUsage;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+    [DllImport("psapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessMemoryInfo(IntPtr process, ref ProcessMemoryCounters counters, uint size);
+#endif
     private GUIStyle textStyle;
     private int frames;
     private float elapsed;
@@ -77,9 +95,9 @@ public sealed class PerformanceOverlay : MonoBehaviour
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         cpuText = "CPU del juego  No disponible en web";
-        long allocated = Profiler.GetTotalAllocatedMemoryLong();
-        memoryText = allocated > 0 ? $"Memoria Unity  {allocated / 1048576f:F0} MB" : "Memoria Unity  No disponible";
+        SetUnityMemoryFallback();
 #else
+        // CPU and RAM are sampled independently: one unsupported API must not hide the other.
         try
         {
             if (process == null) process = Process.GetCurrentProcess();
@@ -89,19 +107,54 @@ public sealed class PerformanceOverlay : MonoBehaviour
             if (cpuBaseline && now > lastSample)
             {
                 double percent = (cpu - lastCpu).TotalSeconds / (now - lastSample) * 100.0 / Math.Max(1, Environment.ProcessorCount);
-                cpuText = $"CPU del juego  {Math.Max(0.0, Math.Min(100.0, percent)):F1}% del equipo";
+                cpuText = $"CPU del proceso  {Math.Max(0.0, Math.Min(100.0, percent)):F1}% del equipo";
             }
             lastCpu = cpu; lastSample = now; cpuBaseline = true;
-            long resident = process.WorkingSet64;
-            memoryText = resident > 0 ? $"RAM del proceso  {resident / 1048576f:F0} MB" : "RAM del proceso  No disponible";
         }
-        catch (Exception)
+        catch (Exception) { cpuText = "CPU del proceso  No disponible"; cpuBaseline = false; }
+
+        long resident = 0;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+        try
         {
-            cpuText = "CPU del juego  No disponible";
-            long allocated = Profiler.GetTotalAllocatedMemoryLong();
-            memoryText = allocated > 0 ? $"Memoria Unity  {allocated / 1048576f:F0} MB" : "Memoria  No disponible";
+            var counters = new ProcessMemoryCounters();
+            counters.size = (uint)Marshal.SizeOf(typeof(ProcessMemoryCounters));
+            if (GetProcessMemoryInfo(GetCurrentProcess(), ref counters, counters.size))
+                resident = (long)counters.workingSet.ToUInt64();
         }
+        catch (Exception) { }
 #endif
+        if (resident <= 0)
+        {
+            try
+            {
+                if (process == null) process = Process.GetCurrentProcess();
+                process.Refresh();
+                resident = process.WorkingSet64;
+            }
+            catch (Exception) { }
+        }
+        if (resident > 0)
+        {
+#if UNITY_EDITOR
+            memoryText = $"RAM de Unity Editor  {resident / 1048576f:F0} MB";
+#else
+            memoryText = $"RAM del proceso  {resident / 1048576f:F0} MB";
+#endif
+        }
+        else SetUnityMemoryFallback();
+#endif
+    }
+
+    private void SetUnityMemoryFallback()
+    {
+        long allocated = Profiler.GetTotalAllocatedMemoryLong();
+        if (allocated > 0) memoryText = $"Memoria Unity  {allocated / 1048576f:F0} MB";
+        else
+        {
+            long managed = GC.GetTotalMemory(false);
+            memoryText = managed > 0 ? $"Memoria C#  {managed / 1048576f:F0} MB" : "Memoria  No disponible";
+        }
     }
 
     private void OnGUI()
