@@ -42,7 +42,20 @@ public class MenuUI : MonoBehaviour
     private static Texture2D Solid(Color c) {
         var t = new Texture2D(1,1); t.SetPixel(0,0,c); t.Apply(); return t;
     }
+    private static AsyncOperation preload;
+    private static bool entering;
+
+    public static void EnterGame()
+    {
+        if (entering) return;
+        entering = true;
+        if (preload != null) preload.allowSceneActivation = true;
+        else SceneManager.LoadSceneAsync("RandomMaze");
+    }
+
     private void OnDestroy() {
+        preload = null;
+        entering = false;
 #if !UNITY_WEBGL || UNITY_EDITOR
         discovery.Dispose();
 #endif
@@ -57,6 +70,8 @@ public class MenuUI : MonoBehaviour
 #if !UNITY_WEBGL || UNITY_EDITOR
         menuFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Serif" }, 30);
 #endif
+        preload = SceneManager.LoadSceneAsync(gameSceneName);
+        if (preload != null) preload.allowSceneActivation = false;
         sensitivity = PlayerPrefs.GetFloat("MouseSensitivity", .1f);
         backdrop = Resources.Load<Texture2D>("MenuBackground");
         panel = Solid(new Color(.025f,.045f,.052f,.94f));
@@ -78,6 +93,17 @@ public class MenuUI : MonoBehaviour
             GUI.color = new Color(1,1,1,.68f);
             GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height), backdrop, ScaleMode.ScaleAndCrop);
             GUI.color = Color.white;
+        }
+        if (entering)
+        {
+            float barWidth = Mathf.Min(420, Screen.width - 40);
+            float left = (Screen.width - barWidth) / 2f, top = Screen.height * .72f;
+            GUI.DrawTexture(new Rect(left-10,top-10,barWidth+20,70),panel);
+            GUI.Label(new Rect(left,top,barWidth,36), "Cargando el laboratorio…",
+                new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 19 });
+            GUI.DrawTexture(new Rect(left,top+44,barWidth,4),normalButton);
+            GUI.DrawTexture(new Rect(left,top+44,barWidth*Mathf.Clamp01((preload?.progress ?? 0f)/.9f),4),Texture2D.whiteTexture);
+            return;
         }
         float width = Mathf.Min(540f, Screen.width - 24f);
         float height = Mathf.Min(740f, Screen.height - 24f);
@@ -108,11 +134,11 @@ public class MenuUI : MonoBehaviour
             GUILayout.Label("COOPERATIVO  ·  2 A 4", heading);
             GUILayout.Label("Reúnan las llaves y lleguen juntos a la salida. Mantené R junto a un compañero para reanimarlo.", body);
         }
-        float volume = AudioManager.MasterVolume;
-        GUILayout.Label("Volumen  " + Mathf.RoundToInt(volume * 100) + "%", body);
-        AudioManager.SetMasterVolume(GUILayout.HorizontalSlider(volume, 0f, 1f));
         if (settings)
         {
+            float volume = AudioManager.MasterVolume;
+            GUILayout.Label("Volumen  " + Mathf.RoundToInt(volume * 100) + "%", body);
+            AudioManager.SetMasterVolume(GUILayout.HorizontalSlider(volume, 0f, 1f));
             GUILayout.Space(12);
             GUILayout.Label("Sensibilidad del mouse  " + sensitivity.ToString("F2"), body);
             float nextSensitivity = GUILayout.HorizontalSlider(sensitivity, .02f, .4f);
@@ -122,12 +148,14 @@ public class MenuUI : MonoBehaviour
             GUILayout.Space(12);
             bool light = GUILayout.Toggle(CoopGraphics.Lightweight, " Gráficos ligeros para equipos con GPU integrada");
             if (light != CoopGraphics.Lightweight) CoopGraphics.SetLightweight(light);
+            if (GUILayout.Button(PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF", button))
+                PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
             GUILayout.Label("En partida, apretá Esc o P para abrir la pausa.", body);
             if (GUILayout.Button("Volver", button)) { PlayerPrefs.Save(); settings = false; }
         }
         else if (!lobby)
         {
-            if (GUILayout.Button("Jugar solo", button)) { Coop.Leave(); SceneManager.LoadScene(gameSceneName); }
+            if (GUILayout.Button("Jugar solo", button)) { Coop.Leave(); EnterGame(); }
             if (GUILayout.Button("Jugar en cooperativo", button)) { lobby = true; scroll = Vector2.zero; }
             if (GUILayout.Button(showHowToPlay ? "Ocultar cómo se juega" : "Cómo se juega", button)) showHowToPlay = !showHowToPlay;
             GUILayout.Space(8);

@@ -173,7 +173,7 @@ public sealed partial class Coop : MonoBehaviour
         loadDeadline=Time.realtimeSinceStartup+90f;
         Active=true; MazeGenerator.CoopSeed=seed;
         GameController.ResetRuntimeState();
-        SceneManager.LoadScene("RandomMaze");
+        MenuUI.EnterGame();
     }
     public static void Spawn(GameController g){
         if(!Active)return;

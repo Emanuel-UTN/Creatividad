@@ -1,0 +1,132 @@
+using System;
+using UnityEngine;
+using UnityEngine.Profiling;
+#if !UNITY_WEBGL || UNITY_EDITOR
+using System.Diagnostics;
+#endif
+
+public sealed class PerformanceOverlay : MonoBehaviour
+{
+    private const string Preference = "QuimeraShowPerformance";
+    private static PerformanceOverlay instance;
+    private static bool loaded;
+    private static bool enabledOverlay;
+    private GUIStyle textStyle;
+    private int frames;
+    private float elapsed;
+    private string fpsText = "FPS  —";
+    private string cpuText = "CPU del juego  —";
+    private string memoryText = "Memoria  —";
+#if !UNITY_WEBGL || UNITY_EDITOR
+    private Process process;
+    private TimeSpan lastCpu;
+    private double lastSample;
+    private bool cpuBaseline;
+#endif
+
+    public static bool IsEnabled
+    {
+        get
+        {
+            if (!loaded) { enabledOverlay = PlayerPrefs.GetInt(Preference, 0) != 0; loaded = true; }
+            return enabledOverlay;
+        }
+    }
+
+    public static void SetEnabled(bool value)
+    {
+        if (IsEnabled == value) return;
+        enabledOverlay = value;
+        PlayerPrefs.SetInt(Preference, value ? 1 : 0);
+        PlayerPrefs.Save();
+        if (instance) instance.ResetSample();
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Initialize()
+    {
+        if (instance) return;
+        var obj = new GameObject("PerformanceOverlay");
+        DontDestroyOnLoad(obj);
+        instance = obj.AddComponent<PerformanceOverlay>();
+    }
+
+    private void Update()
+    {
+        if (!IsEnabled) return;
+        frames++;
+        elapsed += Time.unscaledDeltaTime;
+        if (elapsed < 1f) return;
+        fpsText = $"FPS  {frames / elapsed:F0}   ·   {1000f * elapsed / frames:F1} ms";
+        frames = 0; elapsed = 0f;
+        SampleProcess();
+    }
+
+    private void ResetSample()
+    {
+        frames = 0; elapsed = 0f;
+        fpsText = "FPS  —";
+        cpuText = "CPU del juego  —";
+        memoryText = "Memoria  —";
+#if !UNITY_WEBGL || UNITY_EDITOR
+        cpuBaseline = false;
+#endif
+    }
+
+    private void SampleProcess()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        cpuText = "CPU del juego  No disponible en web";
+        long allocated = Profiler.GetTotalAllocatedMemoryLong();
+        memoryText = allocated > 0 ? $"Memoria Unity  {allocated / 1048576f:F0} MB" : "Memoria Unity  No disponible";
+#else
+        try
+        {
+            if (process == null) process = Process.GetCurrentProcess();
+            process.Refresh();
+            double now = Time.realtimeSinceStartupAsDouble;
+            TimeSpan cpu = process.TotalProcessorTime;
+            if (cpuBaseline && now > lastSample)
+            {
+                double percent = (cpu - lastCpu).TotalSeconds / (now - lastSample) * 100.0 / Math.Max(1, Environment.ProcessorCount);
+                cpuText = $"CPU del juego  {Math.Max(0.0, Math.Min(100.0, percent)):F1}% del equipo";
+            }
+            lastCpu = cpu; lastSample = now; cpuBaseline = true;
+            long resident = process.WorkingSet64;
+            memoryText = resident > 0 ? $"RAM del proceso  {resident / 1048576f:F0} MB" : "RAM del proceso  No disponible";
+        }
+        catch (Exception)
+        {
+            cpuText = "CPU del juego  No disponible";
+            long allocated = Profiler.GetTotalAllocatedMemoryLong();
+            memoryText = allocated > 0 ? $"Memoria Unity  {allocated / 1048576f:F0} MB" : "Memoria  No disponible";
+        }
+#endif
+    }
+
+    private void OnGUI()
+    {
+        if (!IsEnabled) return;
+        if (textStyle == null)
+        {
+            textStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
+        }
+        int oldDepth = GUI.depth;
+        GUI.depth = -1100;
+        float width = Mathf.Min(280f, Screen.width - 16f);
+        float x = Screen.width - width - 8f;
+        GUI.Box(new Rect(x, 8, width, 78), GUIContent.none);
+        GUI.Label(new Rect(x + 10, 14, width - 20, 20), fpsText, textStyle);
+        GUI.Label(new Rect(x + 10, 36, width - 20, 20), cpuText, textStyle);
+        GUI.Label(new Rect(x + 10, 58, width - 20, 20), memoryText, textStyle);
+        GUI.depth = oldDepth;
+    }
+
+    private void OnDestroy()
+    {
+        if (instance == this) instance = null;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        if (process != null) { process.Dispose(); process = null; }
+#endif
+    }
+}

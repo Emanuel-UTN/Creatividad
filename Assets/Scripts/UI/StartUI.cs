@@ -1,4 +1,4 @@
-using System;
+using UnityEngine.InputSystem;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -25,10 +25,24 @@ public class StartUI : MonoBehaviour
         
     }
 
+    public static bool Showing { get; private set; }
+    private float closeAt;
+
+    private void OnDisable() => Showing = false;
+
+    private void Update()
+    {
+        if (!Showing) return;
+        if (Time.unscaledTime >= closeAt || Keyboard.current?.eKey.wasPressedThisFrame == true)
+            CloseSign();
+    }
+
     public void Initialize()
     {
-        backgroundVoice.Play();
-        Invoke(nameof(Close), voiceClip.length);
+        gameObject.SetActive(true);
+        Showing = true;
+        closeAt = Time.unscaledTime + (voiceClip ? voiceClip.length : 20f);
+        if (voiceClip) backgroundVoice.Play();
 
         GameController.SetPaused(true);
 
@@ -37,17 +51,11 @@ public class StartUI : MonoBehaviour
         Time.timeScale = 0f;
     }
 
-    private void Close()
-    {
-        CloseSign();
-        Destroy(gameObject);
-    }
-
     public void CloseSign()
     {
-        CancelInvoke(nameof(Close));
-        signImage.enabled = false;
-        closeButton.SetActive(false);
+        if (!Showing) return;
+        Showing = false;
+        gameObject.SetActive(false);
         GameController.SetPaused(false);
 
         Cursor.lockState = CursorLockMode.Locked;

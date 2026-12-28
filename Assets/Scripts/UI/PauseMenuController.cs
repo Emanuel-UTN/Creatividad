@@ -28,6 +28,7 @@ public class PauseMenuController : MonoBehaviour
 
     public void TogglePause()
     {
+        if (StartUI.Showing) return;
         if (GameController.IsPaused)
             ResumeGame();
         else
@@ -36,7 +37,7 @@ public class PauseMenuController : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!GameController.IsPaused)
+        if (!GameController.IsPaused || StartUI.Showing || GameController.IsDead)
             return;
 
         GUI.depth = -1000;
@@ -47,7 +48,7 @@ public class PauseMenuController : MonoBehaviour
         GUI.color = previousColor;
 
         float panelWidth = Mathf.Clamp(Screen.width * 0.28f, 320f, 460f);
-        float panelHeight = 440f;
+        float panelHeight = 500f;
         Rect panelRect = new Rect((Screen.width - panelWidth) * 0.5f, (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
 
         GUI.Box(panelRect, string.Empty);
@@ -118,6 +119,11 @@ public class PauseMenuController : MonoBehaviour
         string CreativoText = GameController.IsCreativoEnabled ? "Creativo: ON" : "Creativo: OFF";
         if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), CreativoText, buttonStyle))
             ToggleCreativo();
+
+        itemY += 56f;
+        string performanceText = PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF";
+        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), performanceText, buttonStyle))
+            PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
 
         GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), "ESC o P para pausar o reanudar", infoStyle);
     }
