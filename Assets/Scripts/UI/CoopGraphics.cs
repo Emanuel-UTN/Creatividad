@@ -83,10 +83,13 @@ public class CoopGraphics : MonoBehaviour
             Application.targetFrameRate = -1;
             QualitySettings.shadowDistance = 50f;
         }
+        foreach (LowHealthEffects effects in FindObjectsByType<LowHealthEffects>(FindObjectsSortMode.None))
+            effects.ApplyGraphicsQuality(Lightweight);
+
         foreach (Camera camera in Camera.allCameras)
         {
             var data = camera.GetComponent<UniversalAdditionalCameraData>();
-            if (data != null) data.renderPostProcessing = !Lightweight;
+            if (data != null) data.renderPostProcessing = true;
         }
     }
 }

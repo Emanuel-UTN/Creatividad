@@ -66,8 +66,17 @@ public class LowHealthEffects : MonoBehaviour
         enemyBehaviour = GameController.gameController.enemy.GetComponent<EnemyBehaviour>();
     }
 
+    public void ApplyGraphicsQuality(bool lightweight)
+    {
+        if (!volume || !volume.profile) return;
+        if (volume.profile.TryGet(out Bloom bloom)) bloom.active = !lightweight;
+        if (volume.profile.TryGet(out DepthOfField depth)) depth.active = !lightweight;
+    }
+
     void Start()
     {
+        if (!volume || !volume.profile) return;
+        ApplyGraphicsQuality(CoopGraphics.Lightweight);
         volume.profile.TryGet(out vignette);
         volume.profile.TryGet(out chromatic);
         volume.profile.TryGet(out distortion);
@@ -213,14 +222,14 @@ public class LowHealthEffects : MonoBehaviour
             float t = timer / damageBlurDuration;
 
             // Blur
-            depthOfField.gaussianMaxRadius.value = Mathf.Lerp(damageBlurIntensity, 0f, t);
+            if (depthOfField != null) depthOfField.gaussianMaxRadius.value = Mathf.Lerp(damageBlurIntensity, 0f, t);
 
             // Chromatic Spike
-            chromatic.intensity.value += Mathf.Lerp(.4f, 0f, t);
+            if (chromatic != null) chromatic.intensity.value += Mathf.Lerp(.4f, 0f, t);
 
             yield return null;
         }
 
-        depthOfField.gaussianMaxRadius.value = 0f;
+        if (depthOfField != null) depthOfField.gaussianMaxRadius.value = 0f;
     }
 }
