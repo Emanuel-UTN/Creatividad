@@ -30,7 +30,6 @@ public class SpawnUtils : MonoBehaviour
     public float minimumSpawnSeparation = 0.15f;
 
     private Transform spawnedRoot;
-    private DecorationVisibility decorationVisibility;
     private readonly List<MazeCell> eligibleCellsBuffer = new List<MazeCell>();
     private readonly List<Vector3> wallDirectionsBuffer = new List<Vector3>(4);
     private readonly List<SpawnSlot> spawnSlotsBuffer = new List<SpawnSlot>();
@@ -50,9 +49,10 @@ public class SpawnUtils : MonoBehaviour
 
         EnsureSpawnRoot();
         ClearSpawnedRoot();
-        if (!decorationVisibility) decorationVisibility = GetComponent<DecorationVisibility>() ?? gameObject.AddComponent<DecorationVisibility>();
-        decorationVisibility.ResetEntries();
-        if (LabLightingManager.Instance) LabLightingManager.Instance.RegisterVisibility(decorationVisibility);
+        // Disable the custom visibility checker until it can be profiled on affected devices.
+        // Unity's camera frustum culling continues to work and all gameplay objects stay active.
+        var visibility = GetComponent<DecorationVisibility>();
+        if (visibility) visibility.enabled = false;
         BuildEligibleWallCells(eligibleCells, eligibleCellsBuffer);
         BuildSpawnSlots(eligibleCellsBuffer, spawnSlotsBuffer);
 
@@ -69,19 +69,8 @@ public class SpawnUtils : MonoBehaviour
             int maxAmount = Mathf.Max(1, Mathf.Max(entry.minAmount, entry.maxAmount));
             int spawnCount = Random.Range(minAmount, maxAmount + 1);
 
-            var spawned = SpawnObjectsFromSlots(entry.prefab, spawnCount, spawnSlotsBuffer, occupiedSpawnPositionsBuffer);
-            // Rendering is local; the item, colliders, scripts and shared game state remain active.
-            foreach (var item in spawned) decorationVisibility.Register(item, !entry.visualOnlyDecoration);
+            SpawnObjectsFromSlots(entry.prefab, spawnCount, spawnSlotsBuffer, occupiedSpawnPositionsBuffer);
         }
-
-        // Puzzle objects can be reparented away from SpawnedObjects while the maze is built.
-        // Only their renderers are culled; their interactions and network state remain active.
-        foreach (var item in FindObjectsByType<PuzzleObject>(FindObjectsInactive.Include))
-            if (item) decorationVisibility.Register(item.gameObject, true);
-        foreach (var item in FindObjectsByType<LightReceiver>(FindObjectsInactive.Include))
-            if (item) decorationVisibility.Register(item.gameObject, true);
-        foreach (var item in FindObjectsByType<DoorKey>(FindObjectsInactive.Include))
-            if (item) decorationVisibility.Register(item.gameObject, true);
     }
 
     public List<GameObject> SpawnObjects(GameObject prefab, int count, List<MazeCell> eligibleCells = null)

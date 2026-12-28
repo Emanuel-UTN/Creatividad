@@ -47,9 +47,13 @@ public class PauseMenuController : MonoBehaviour
         GUI.Box(new Rect(0f, 0f, Screen.width, Screen.height), GUIContent.none);
         GUI.color = previousColor;
 
-        float panelWidth = Mathf.Clamp(Screen.width * 0.28f, 320f, 460f);
-        float panelHeight = 500f;
-        Rect panelRect = new Rect((Screen.width - panelWidth) * 0.5f, (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
+        Matrix4x4 previousMatrix = GUI.matrix;
+        float scale = Mathf.Max(.1f, Mathf.Min(1f, Mathf.Min((Screen.height - 16f) / 565f, (Screen.width - 16f) / 340f)));
+        GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        float viewWidth = Screen.width / scale, viewHeight = Screen.height / scale;
+        float panelWidth = Mathf.Clamp(viewWidth * 0.28f, 320f, 460f);
+        float panelHeight = 565f;
+        Rect panelRect = new Rect((viewWidth - panelWidth) * 0.5f, (viewHeight - panelHeight) * 0.5f, panelWidth, panelHeight);
 
         GUI.Box(panelRect, string.Empty);
 
@@ -125,7 +129,18 @@ public class PauseMenuController : MonoBehaviour
         if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), performanceText, buttonStyle))
             PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
 
+        itemY += 56f;
+        string atmosphereText = CoopGraphics.AtmosphereEnabled ? "Niebla y polvo: ON" : "Niebla y polvo: OFF";
+        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), atmosphereText, buttonStyle))
+            CoopGraphics.SetAtmosphere(!CoopGraphics.AtmosphereEnabled);
+
+        itemY += 56f;
+        string effectsText = CoopGraphics.ExtraEffectsEnabled ? "Brillo y desenfoque: ON" : "Brillo y desenfoque: OFF";
+        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), effectsText, buttonStyle))
+            CoopGraphics.SetExtraEffects(!CoopGraphics.ExtraEffectsEnabled);
+
         GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), "ESC o P para pausar o reanudar", infoStyle);
+        GUI.matrix = previousMatrix;
     }
 
     private void PauseGame()

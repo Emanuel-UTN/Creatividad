@@ -148,6 +148,10 @@ public class MenuUI : MonoBehaviour
             GUILayout.Space(12);
             bool light = GUILayout.Toggle(CoopGraphics.Lightweight, " Gráficos ligeros para equipos con GPU integrada");
             if (light != CoopGraphics.Lightweight) CoopGraphics.SetLightweight(light);
+            if (GUILayout.Button(CoopGraphics.AtmosphereEnabled ? "Niebla y polvo: ON" : "Niebla y polvo: OFF", button))
+                CoopGraphics.SetAtmosphere(!CoopGraphics.AtmosphereEnabled);
+            if (GUILayout.Button(CoopGraphics.ExtraEffectsEnabled ? "Brillo y desenfoque: ON" : "Brillo y desenfoque: OFF", button))
+                CoopGraphics.SetExtraEffects(!CoopGraphics.ExtraEffectsEnabled);
             if (GUILayout.Button(PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF", button))
                 PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
             GUILayout.Label("En partida, apretá Esc o P para abrir la pausa.", body);

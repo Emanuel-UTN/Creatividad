@@ -5,8 +5,8 @@ public class DustParticles : MonoBehaviour
     [Header("Particle Configuration")]
     public int maxParticles = 120;
     public float emissionRate = 18f;
-    public float minSize = 0.005f;
-    public float maxSize = 0.02f;
+    public float minSize = 0.015f;
+    public float maxSize = 0.035f;
     public float minLifetime = 4f;
     public float maxLifetime = 8f;
     public float minSpeed = 0.01f;
@@ -32,6 +32,17 @@ public class DustParticles : MonoBehaviour
         }
 
         CreateParticleSystem();
+        SetAtmosphereEnabled(CoopGraphics.AtmosphereEnabled);
+    }
+
+    public void SetAtmosphereEnabled(bool enabled)
+    {
+        if (!particleSystemComponent) return;
+        if (enabled)
+        {
+            if (!particleSystemComponent.isPlaying) particleSystemComponent.Play();
+        }
+        else particleSystemComponent.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     private void CreateParticleSystem()
@@ -51,7 +62,7 @@ public class DustParticles : MonoBehaviour
         main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
         main.startLifetime = new ParticleSystem.MinMaxCurve(minLifetime, maxLifetime);
         main.startSpeed = new ParticleSystem.MinMaxCurve(minSpeed, maxSpeed);
-        main.startColor = new Color(0.9f, 0.9f, 0.9f, 0.22f); // Faint white/grey particles
+        main.startColor = new Color(0.9f, 0.9f, 0.9f, 0.32f); // Faint white/grey particles
         main.simulationSpace = ParticleSystemSimulationSpace.World; // Emitter moves, but particles stay in World space!
         main.playOnAwake = true;
 
@@ -81,38 +92,17 @@ public class DustParticles : MonoBehaviour
         noise.scrollSpeed = 0.05f;
         noise.damping = true;
 
-        // 3. Configure Renderer and Material (using URP Lit shader so flashlight lights it up)
+        // A referenced URP material keeps the dust shader available in player builds.
         particleRenderer = psObject.GetComponent<ParticleSystemRenderer>();
         if (particleRenderer != null)
         {
-            // Try URP Simple Lit shader first
-            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Simple Lit");
-            if (particleShader == null)
+            Material dustMaterial = Resources.Load<Material>("QuimeraDust");
+            if (dustMaterial) particleRenderer.sharedMaterial = dustMaterial;
+            else
             {
-                // Fallbacks if URP is not set up correctly or using standard
-                particleShader = Shader.Find("Particles/Standard Unlit");
+                particleRenderer.enabled = false;
+                Debug.LogWarning("DustParticles: material de polvo no disponible.");
             }
-            if (particleShader == null)
-            {
-                particleShader = Shader.Find("Sprites/Default");
-            }
-
-            Material mat = new Material(particleShader);
-            
-            // Configure material properties for URP Transparent Blend mode
-            if (particleShader.name.Contains("Universal Render Pipeline"))
-            {
-                mat.SetFloat("_Surface", 1f); // 1 = Transparent surface type
-                mat.SetFloat("_Blend", 0f); // 0 = Alpha blend
-                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                mat.SetInt("_ZWrite", 0);
-                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            }
-
-            // The shader will naturally use its default built-in soft particle texture if we don't override it.
-
-            particleRenderer.material = mat;
         }
 
         particleSystemComponent.Play();

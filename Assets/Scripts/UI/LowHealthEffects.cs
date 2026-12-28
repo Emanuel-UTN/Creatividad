@@ -66,17 +66,17 @@ public class LowHealthEffects : MonoBehaviour
         enemyBehaviour = GameController.gameController.enemy.GetComponent<EnemyBehaviour>();
     }
 
-    public void ApplyGraphicsQuality(bool lightweight)
+    public void ApplyGraphicsQuality(bool disableExtraEffects)
     {
         if (!volume || !volume.profile) return;
-        if (volume.profile.TryGet(out Bloom bloom)) bloom.active = !lightweight;
-        if (volume.profile.TryGet(out DepthOfField depth)) depth.active = !lightweight;
+        if (volume.profile.TryGet(out Bloom bloom)) bloom.active = !disableExtraEffects;
+        if (volume.profile.TryGet(out DepthOfField depth)) depth.active = !disableExtraEffects;
     }
 
     void Start()
     {
         if (!volume || !volume.profile) return;
-        ApplyGraphicsQuality(CoopGraphics.Lightweight);
+        ApplyGraphicsQuality(!CoopGraphics.ExtraEffectsEnabled);
         volume.profile.TryGet(out vignette);
         volume.profile.TryGet(out chromatic);
         volume.profile.TryGet(out distortion);
