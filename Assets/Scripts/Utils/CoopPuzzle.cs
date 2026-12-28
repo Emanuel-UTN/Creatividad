@@ -10,12 +10,12 @@ public static class CoopPuzzle
     public static void Register(Transform item) { index[PathOf(item)] = item; }
     public static void IndexScene()
     {
-        foreach (var item in Object.FindObjectsByType<PuzzleObject>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
-        foreach (var item in Object.FindObjectsByType<LightReceiver>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
-        foreach (var item in Object.FindObjectsByType<Valve>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
-        foreach (var item in Object.FindObjectsByType<Door>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
-        foreach (var item in Object.FindObjectsByType<FirstAidKit>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
-        foreach (var item in Object.FindObjectsByType<DoorKey>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<PuzzleObject>(FindObjectsInactive.Include)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<LightReceiver>(FindObjectsInactive.Include)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<Valve>(FindObjectsInactive.Include)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<Door>(FindObjectsInactive.Include)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<FirstAidKit>(FindObjectsInactive.Include)) Register(item.transform);
+        foreach (var item in Object.FindObjectsByType<DoorKey>(FindObjectsInactive.Include)) Register(item.transform);
     }
     private static string PathOf(Transform t)
     {

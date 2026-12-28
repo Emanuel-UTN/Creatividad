@@ -34,7 +34,7 @@ public class CoopGraphics : MonoBehaviour
         Apply();
         if (Lightweight && SceneManager.GetActiveScene().name=="RandomMaze")
         {
-            foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (Light light in FindObjectsByType<Light>())
                 if(light.type==LightType.Point || light.type==LightType.Spot)
                     light.shadows=LightShadows.None;
         }
@@ -83,7 +83,7 @@ public class CoopGraphics : MonoBehaviour
             Application.targetFrameRate = -1;
             QualitySettings.shadowDistance = 50f;
         }
-        foreach (LowHealthEffects effects in FindObjectsByType<LowHealthEffects>(FindObjectsSortMode.None))
+        foreach (LowHealthEffects effects in FindObjectsByType<LowHealthEffects>())
             effects.ApplyGraphicsQuality(Lightweight);
 
         foreach (Camera camera in Camera.allCameras)
