@@ -113,6 +113,15 @@ public class LabLightingManager : MonoBehaviour
         sectors[sectorIndex].lights.Add(light);
     }
 
+    // Register corridor lights only. Player flashlights and puzzle lights remain untouched.
+    public void RegisterVisibility(DecorationVisibility visibility)
+    {
+        if (!visibility) return;
+        foreach (LightSector sector in sectors)
+            foreach (LightController controller in sector.lights)
+                if (controller) visibility.RegisterLight(controller.GetComponent<Light>());
+    }
+
     private int GetSectorForCell(MazeCell cell)
     {
         return GetSector(cell.transform.position.x);

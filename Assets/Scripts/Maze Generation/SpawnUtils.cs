@@ -17,6 +17,8 @@ public class SpawnUtils : MonoBehaviour
         public GameObject prefab;
         public int minAmount = 1;
         public int maxAmount = 1;
+        [Tooltip("Oculta solo los renderers cuando esta decoracion no se ve.")]
+        public bool visualOnlyDecoration;
     }
 
     [Header("Spawnables")]
@@ -28,6 +30,7 @@ public class SpawnUtils : MonoBehaviour
     public float minimumSpawnSeparation = 0.15f;
 
     private Transform spawnedRoot;
+    private DecorationVisibility decorationVisibility;
     private readonly List<MazeCell> eligibleCellsBuffer = new List<MazeCell>();
     private readonly List<Vector3> wallDirectionsBuffer = new List<Vector3>(4);
     private readonly List<SpawnSlot> spawnSlotsBuffer = new List<SpawnSlot>();
@@ -47,6 +50,9 @@ public class SpawnUtils : MonoBehaviour
 
         EnsureSpawnRoot();
         ClearSpawnedRoot();
+        if (!decorationVisibility) decorationVisibility = GetComponent<DecorationVisibility>() ?? gameObject.AddComponent<DecorationVisibility>();
+        decorationVisibility.ResetEntries();
+        if (LabLightingManager.Instance) LabLightingManager.Instance.RegisterVisibility(decorationVisibility);
         BuildEligibleWallCells(eligibleCells, eligibleCellsBuffer);
         BuildSpawnSlots(eligibleCellsBuffer, spawnSlotsBuffer);
 
@@ -63,7 +69,9 @@ public class SpawnUtils : MonoBehaviour
             int maxAmount = Mathf.Max(1, Mathf.Max(entry.minAmount, entry.maxAmount));
             int spawnCount = Random.Range(minAmount, maxAmount + 1);
 
-            SpawnObjectsFromSlots(entry.prefab, spawnCount, spawnSlotsBuffer, occupiedSpawnPositionsBuffer);
+            var spawned = SpawnObjectsFromSlots(entry.prefab, spawnCount, spawnSlotsBuffer, occupiedSpawnPositionsBuffer);
+            if (entry.visualOnlyDecoration)
+                foreach (var item in spawned) decorationVisibility.Register(item);
         }
     }
 

@@ -5381,42 +5381,55 @@ MonoBehaviour:
   - prefab: {fileID: 4933338174074071826, guid: d4a6509ff93ee274ebeb1aedb245607b, type: 3}
     minAmount: 0
     maxAmount: 2
+    visualOnlyDecoration: 1
   - prefab: {fileID: 7743054718942277939, guid: 7cec6d6f2644cd349821cb7be0610ee0, type: 3}
     minAmount: 0
     maxAmount: 3
+    visualOnlyDecoration: 1
   - prefab: {fileID: 4788842082535824408, guid: 39a5606714dab3740a91b655c7175c63, type: 3}
     minAmount: 0
     maxAmount: 3
+    visualOnlyDecoration: 1
   - prefab: {fileID: 3018620826552270424, guid: 55590c0925fe95a4d9b950dd0c27ea88, type: 3}
     minAmount: 0
     maxAmount: 1
+    visualOnlyDecoration: 1
   - prefab: {fileID: 7587634899530561997, guid: 70856f66866a00146babee2d38c875d4, type: 3}
     minAmount: 0
     maxAmount: 4
+    visualOnlyDecoration: 1
   - prefab: {fileID: 1706202998882864126, guid: de317d899e05be24694866897aace612, type: 3}
     minAmount: 0
     maxAmount: 4
+    visualOnlyDecoration: 1
   - prefab: {fileID: 12202889728659205, guid: 337f89abaec88954882b984c14c643f5, type: 3}
     minAmount: 0
     maxAmount: 2
+    visualOnlyDecoration: 1
   - prefab: {fileID: 5470299527347427187, guid: 3b9b61c1f4e9d9c44ad9b89e1c0ed7aa, type: 3}
     minAmount: 0
     maxAmount: 10
+    visualOnlyDecoration: 1
   - prefab: {fileID: 2367150299292346214, guid: 54efc3d71b321a04dab1fb0947fa668d, type: 3}
     minAmount: 0
     maxAmount: 3
+    visualOnlyDecoration: 1
   - prefab: {fileID: 6775409994338786562, guid: b87f67c927220714895dd334fe6a3883, type: 3}
     minAmount: 0
     maxAmount: 1
+    visualOnlyDecoration: 1
   - prefab: {fileID: 1775731092193826904, guid: 64f51f10af19a554e97506dff31e63fc, type: 3}
     minAmount: 0
     maxAmount: 2
+    visualOnlyDecoration: 1
   - prefab: {fileID: 9189863725960310069, guid: 6744747b155e89d47a40fb607f3099bd, type: 3}
     minAmount: 1
     maxAmount: 3
+    visualOnlyDecoration: 1
   - prefab: {fileID: 6695976250828734008, guid: 6bdc73107e457e44a84608f5c65990f6, type: 3}
     minAmount: 1
     maxAmount: 3
+    visualOnlyDecoration: 1
   wallInset: 0.6
   groundClearance: 0.02
   minimumSpawnSeparation: 0.15
