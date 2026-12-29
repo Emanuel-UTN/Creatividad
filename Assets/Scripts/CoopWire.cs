@@ -109,9 +109,14 @@ public sealed class CoopWire : IDisposable
                 {
                     try
                     {
+                        // Single writer, reused only after SendAsync completes.
+                        var sendBuffer = new byte[MaxMessage + 2];
                         foreach (string payload in tunnelOutbound.GetConsumingEnumerable())
-                            await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(payload)),
+                        {
+                            int length = Encoding.UTF8.GetBytes(payload, 0, payload.Length, sendBuffer, 0);
+                            await socket.SendAsync(new ArraySegment<byte>(sendBuffer, 0, length),
                                 WebSocketMessageType.Text, true, CancellationToken.None);
+                        }
                     }
                     catch (Exception) { socket.Abort(); }
                 });

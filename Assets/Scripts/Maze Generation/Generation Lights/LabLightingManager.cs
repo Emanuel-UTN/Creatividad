@@ -35,6 +35,7 @@ public class LabLightingManager : MonoBehaviour
     public void GenerateLighting(bool usePowerPuzzle)
     {
         powerPuzzleEnabled = usePowerPuzzle;
+        corridors.Clear();
         sectors.Clear();
 
         for(int i = 0; i < 3; i++)
@@ -110,7 +111,25 @@ public class LabLightingManager : MonoBehaviour
         if (light == null)
             return;
 
+        corridors.Add(light);
         sectors[sectorIndex].lights.Add(light);
+    }
+
+    readonly List<LightController> corridors = new List<LightController>();
+    int cursor;
+    Camera viewer;
+    void LateUpdate()
+    {
+        if (!viewer || !viewer.isActiveAndEnabled) viewer = Camera.main;
+        if (!viewer) return;
+        var origin = viewer.transform.position;
+        int budget = Mathf.Min(8, corridors.Count);
+        for (int i = 0; i < budget; i++)
+        {
+            if (cursor >= corridors.Count) cursor = 0;
+            var fixture = corridors[cursor++];
+            if (fixture) fixture.SetDistance(origin);
+        }
     }
 
     // Register corridor lights only. Player flashlights and puzzle lights remain untouched.

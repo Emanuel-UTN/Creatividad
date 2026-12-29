@@ -48,7 +48,8 @@ public class EnemyBehaviour : MonoBehaviour
     private float stunTimer;
     private const float CoopRetargetInterval = 0.75f;
     private bool findingCoopSurvivor;
-    private float nextCoopRetargetTime;
+    private float nextCoopRetargetTime, nextVision;
+    static readonly Unity.Profiling.ProfilerMarker visionMarker=new Unity.Profiling.ProfilerMarker("Quimera.Vision");
 
     public bool IsRunning => isRunning;
     public bool IsChasing => state == EnemyState.Chase;
@@ -116,10 +117,16 @@ public class EnemyBehaviour : MonoBehaviour
             return;
         }
 
-        if (EnemyController.CoopTargets != null)
-            UpdateCoopDetection();
-        else
-            UpdateDetectionState(CanSeePlayer());
+        // Movement and attacks still tick each frame. Only throttle the sight tests.
+        if (Time.time >= nextVision)
+        {
+            nextVision = Time.time + .1f;
+            using (visionMarker.Auto())
+            {
+                if (EnemyController.CoopTargets != null) UpdateCoopDetection();
+                else UpdateDetectionState(CanSeePlayer());
+            }
+        }
 
         bool runningWithStamina = state == EnemyState.Chase
             ? UpdateChaseMovement(deltaTime)
@@ -257,7 +264,7 @@ public class EnemyBehaviour : MonoBehaviour
         patrolBehaviour.ResetToClosestPoint();
 
         findingCoopSurvivor = true;
-        nextCoopRetargetTime = 0f;
+        nextVision = nextCoopRetargetTime = 0f;
         sawPlayerLastFrame = false;
         movement.moveToTarget = false;
         movement.rotateTowardsTarget = false;

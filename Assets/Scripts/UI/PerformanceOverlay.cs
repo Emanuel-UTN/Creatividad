@@ -31,6 +31,66 @@ public sealed class PerformanceOverlay : MonoBehaviour
 #endif
     private GUIStyle textStyle;
     private int frames;
+    private readonly float[] samples = new float[2400], sorted = new float[2400], graph = new float[100];
+    private int head, count;
+    private Texture2D chart;
+    private readonly Color32[] pixels=new Color32[3600];
+    private void DrawHistory(int current)
+    {
+        if(!chart)chart=new Texture2D(100,36,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
+        for(int i=0;i<100;i++){
+            float dt=graph[(current+1+i)%100];
+            Color32 color=dt>.05f?Color.red:dt>.034f?Color.yellow:Color.green;
+            int height=Mathf.RoundToInt(dt*360f);
+            for(int y=0;y<36;y++)pixels[y*100+i]=y<height?color:default;
+        }
+        chart.SetPixels32(pixels);
+        chart.Apply(false);
+    }
+    private double clock;
+    private long lastBytes;
+    private string lows = "", traffic = "";
+    private Unity.Profiling.ProfilerRecorder gc;
+    private long peakAlloc;
+    private void RecordFrame(float dt)
+    {
+        if (!gc.Valid && !attempted)
+        {
+            attempted=true;
+            gc=Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory,"GC Allocated In Frame");
+        }
+        if (gc.Valid) peakAlloc=Math.Max(peakAlloc,gc.LastValue);
+        int previous=(int)(clock*10);
+        clock+=dt;
+        int current=(int)(clock*10);
+        for(int i=Math.Max(previous+1,current-99);i<=current;i++)graph[i%100]=0;
+        graph[current%100]=Mathf.Max(graph[current%100],dt);
+        if(previous!=current)DrawHistory(current);
+        samples[head]=dt;
+        head=(head+1)%samples.Length;
+        count=Math.Min(count+1,samples.Length);
+    }
+    private bool attempted;
+    private void Report()
+    {
+        int n=0;
+        float sum=0;
+        while(n<count && sum<10f)
+        {
+            float dt=samples[(head-1-n+samples.Length)%samples.Length];
+            sorted[n++]=dt;
+            sum+=dt;
+        }
+        Array.Sort(sorted,0,n);
+        int worst=(n+99)/100;
+        float slow=0;
+        for(int i=n-worst;i<n;i++)slow+=sorted[i];
+        lows=$"1% low  {worst/slow:F0} FPS   ·   Pico  {sorted[n-1]*1000:F0} ms";
+        string alloc=gc.Valid && gc.Count>0 ? $"{peakAlloc/1024f:F1} KB" : "—";
+        traffic=$"GC pico  {alloc}   ·   Pos. ↑ {(Coop.PoseBytes-lastBytes)/elapsed/1024:F2} KB/s";
+        lastBytes=Coop.PoseBytes;
+        peakAlloc=0;
+    }
     private float elapsed;
     private string fpsText = "FPS  —";
     private string cpuText = "CPU del juego  —";
@@ -72,9 +132,11 @@ public sealed class PerformanceOverlay : MonoBehaviour
     private void Update()
     {
         if (!IsEnabled) return;
+        RecordFrame(Time.unscaledDeltaTime);
         frames++;
         elapsed += Time.unscaledDeltaTime;
         if (elapsed < 1f) return;
+        Report();
         fpsText = $"FPS  {frames / elapsed:F0}   ·   {1000f * elapsed / frames:F1} ms";
         frames = 0; elapsed = 0f;
         SampleProcess();
@@ -82,6 +144,12 @@ public sealed class PerformanceOverlay : MonoBehaviour
 
     private void ResetSample()
     {
+        if(gc.Valid)gc.Dispose();
+        if(chart)Destroy(chart);
+        attempted=false;
+        head=count=0;clock=0;peakAlloc=0;lastBytes=Coop.PoseBytes;
+        lows=traffic="";
+        Array.Clear(graph,0,graph.Length);
         frames = 0; elapsed = 0f;
         fpsText = "FPS  —";
         cpuText = "CPU del juego  —";
@@ -160,23 +228,29 @@ public sealed class PerformanceOverlay : MonoBehaviour
     private void OnGUI()
     {
         if (!IsEnabled) return;
+        if(Event.current.type!=EventType.Repaint)return;
         if (textStyle == null)
         {
             textStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
         }
         int oldDepth = GUI.depth;
         GUI.depth = -1100;
-        float width = Mathf.Min(280f, Screen.width - 16f);
+        float width = Mathf.Min(320f, Screen.width - 16f);
         float x = Screen.width - width - 8f;
-        GUI.Box(new Rect(x, 8, width, 78), GUIContent.none);
+        GUI.Box(new Rect(x, 8, width, 156), GUIContent.none);
         GUI.Label(new Rect(x + 10, 14, width - 20, 20), fpsText, textStyle);
         GUI.Label(new Rect(x + 10, 36, width - 20, 20), cpuText, textStyle);
         GUI.Label(new Rect(x + 10, 58, width - 20, 20), memoryText, textStyle);
+        GUI.Label(new Rect(x+10,78,width-20,20),lows,textStyle);
+        GUI.Label(new Rect(x+10,98,width-20,20),traffic,textStyle);
+        if(chart)GUI.DrawTexture(new Rect(x+10,120,width-20,36),chart);
         GUI.depth = oldDepth;
     }
 
     private void OnDestroy()
     {
+        if(gc.Valid)gc.Dispose();
+        if(chart)Destroy(chart);
         if (instance == this) instance = null;
 #if !UNITY_WEBGL || UNITY_EDITOR
         if (process != null) { process.Dispose(); process = null; }

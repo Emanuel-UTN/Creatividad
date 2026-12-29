@@ -28,6 +28,10 @@ public sealed partial class Coop : MonoBehaviour
     }
     class Member {
         public int hp=100;
+        public string label;
+        public int lastDistance, lastHealth;
+        public bool lastExited;
+        public string lastDirection;
         public bool exited,hidden,loaded=true;
         public CoopAvatar avatar;
         public Transform body;
@@ -50,6 +54,75 @@ public sealed partial class Coop : MonoBehaviour
     GameController game;
     PlayerController local;
     Light lamp;
+    PlayerFlashlightController flashlightController;
+    readonly Packet outgoing=new Packet{op="pose"}, incoming=new Packet{op="pose"};
+    readonly byte[] packed=new byte[31];
+    float refreshPose;
+    GUIStyle hudStyle;
+    string teamText;
+    int teamKey=-1;
+    public static long PoseBytes {get; private set;}
+
+    // One flags byte, three IEEE floats and two angles. Only the host appends the enemy.
+    void Put(int index,int value,int count){
+        for(int i=0;i<count;i++)packed[index+i]=unchecked((byte)(value>>(8*i)));
+    }
+    int ReadInt(int index)=>packed[index]|packed[index+1]<<8|packed[index+2]<<16|packed[index+3]<<24;
+    void PutPoint(int i,Vector3 v){
+        Put(i,BitConverter.SingleToInt32Bits(v.x),4);
+        Put(i+4,BitConverter.SingleToInt32Bits(v.y),4);
+        Put(i+8,BitConverter.SingleToInt32Bits(v.z),4);
+    }
+    Vector3 ReadPoint(int i)=>new Vector3(BitConverter.Int32BitsToSingle(ReadInt(i)),
+        BitConverter.Int32BitsToSingle(ReadInt(i+4)),BitConverter.Int32BitsToSingle(ReadInt(i+8)));
+    float ReadAngle(int i)=>unchecked((short)(packed[i]|packed[i+1]<<8))*.01f;
+    void PutAngle(int i,float angle)=>Put(i,Mathf.RoundToInt(Mathf.DeltaAngle(0,angle)*100f),2);
+    string EncodePose(Packet p){
+        packed[0]=(byte)(p.id|(p.lamp?4:0)|(p.hidden?8:0)|(p.boost?16:0));
+        PutPoint(1,p.pos); PutAngle(13,p.yaw); PutAngle(15,p.pitch);
+        if(p.id==0){PutPoint(17,p.enemy); PutAngle(29,p.rotation);}
+        return "~"+Convert.ToBase64String(packed,0,p.id==0?31:17);
+    }
+    bool DecodePose(string raw){
+        if(!Active || !ready || (raw.Length!=25 && raw.Length!=45))return false;
+        if(!Convert.TryFromBase64Chars(raw.AsSpan(1),packed,out int n))return false;
+        int flags=packed[0];
+        incoming.id=flags&3;
+        if(n!=(incoming.id==0?31:17) || (Host && incoming.id==0))return false;
+        incoming.pos=ReadPoint(1); incoming.yaw=ReadAngle(13); incoming.pitch=ReadAngle(15);
+        incoming.lamp=(flags&4)!=0; incoming.hidden=(flags&8)!=0; incoming.boost=(flags&16)!=0;
+        if(incoming.id!=0)return true;
+        incoming.enemy=ReadPoint(17); incoming.rotation=ReadAngle(29);
+        return incoming.enemy.sqrMagnitude<1e9f;
+    }
+    void SendPose(string payload,int except=-1){
+        if(!Host){wire.Send(0,payload); PoseBytes+=payload.Length;return;}
+        foreach(int recipient in members.Keys)
+            if(recipient!=0 && recipient!=except){wire.Send(recipient,payload); PoseBytes+=payload.Length;}
+    }
+    void SyncPose(Member me){
+        float now=Time.unscaledTime;
+        if(now<nextSend)return;
+        // Keep fractional time across frames without sending bursts after stalls.
+        nextSend+=1f/15f;
+        if(nextSend<=now)nextSend=now+1f/15f;
+        var p=outgoing;
+        var pos=local.transform.position;
+        float yaw=local.transform.eulerAngles.y;
+        float pitch=lamp?Mathf.DeltaAngle(0,lamp.transform.eulerAngles.x):0;
+        bool lit=lamp && lamp.isActiveAndEnabled && lamp.intensity>0;
+        bool boost=flashlightController && flashlightController.IsBoosting;
+        var enemy=Host?game.enemy.transform.position:Vector3.zero;
+        float rotation=Host?game.enemy.transform.eulerAngles.y:0;
+        if(now<refreshPose && p.hidden==me.hidden && p.lamp==lit && p.boost==boost &&
+           (pos-p.pos).sqrMagnitude<.0001f && (enemy-p.enemy).sqrMagnitude<.0001f &&
+           Mathf.Abs(Mathf.DeltaAngle(p.yaw,yaw))<.5f && Mathf.Abs(p.pitch-pitch)<.5f &&
+           Mathf.Abs(Mathf.DeltaAngle(p.rotation,rotation))<.5f)return;
+        refreshPose=now+1f;
+        p.id=Id;p.pos=pos;p.yaw=yaw;p.pitch=pitch;p.hidden=me.hidden;p.lamp=lit;
+        p.boost=boost;p.enemy=enemy;p.rotation=rotation;
+        SendPose(EncodePose(p));
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Init(){
@@ -175,6 +248,7 @@ public sealed partial class Coop : MonoBehaviour
     }
     void StartRound(int seed){
         generation++;
+        refreshPose=nextSend=0; teamKey=-1;
         loadDeadline=Time.realtimeSinceStartup+90f;
         foreach(var member in members.Values)member.loaded=false;
         Active=true; MazeGenerator.CoopSeed=seed;
@@ -185,7 +259,8 @@ public sealed partial class Coop : MonoBehaviour
         if(!Active)return;
         self.game=g;
         self.local=g.player.GetComponent<PlayerController>();
-        self.lamp=g.player.GetComponent<PlayerFlashlightController>()?.flashlight;
+        self.flashlightController=g.player.GetComponent<PlayerFlashlightController>();
+        self.lamp=self.flashlightController?.flashlight;
         self.members[Id].body=g.player.transform;
         if(Host){
             EnemyController.CoopTargets=self.LivingTargets;
@@ -331,8 +406,9 @@ public sealed partial class Coop : MonoBehaviour
         }
         if(raw=="ping")return;
         Packet p;
-        try{p=JsonUtility.FromJson<Packet>(raw);}catch(ArgumentException){return;}
-        if(p==null)return;
+        if(raw.Length>0 && raw[0]=='~'){if(!DecodePose(raw))return;p=incoming;}
+        else try{p=JsonUtility.FromJson<Packet>(raw);}catch(ArgumentException){return;}
+        if(p==null || (p.op=="pose" && p!=incoming))return;
         if(!Host && !Active){
             if(p.op=="room" && p.id>=1 && p.id<=3){
                 if((p.n & 1)==0 || (p.n & (1<<p.id))==0)return;
@@ -383,11 +459,7 @@ public sealed partial class Coop : MonoBehaviour
                 m.hidden=p.hidden;
                 p.pitch = p.pitch >= -90f && p.pitch <= 90f ? p.pitch : 0f;
                 m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch,p.boost);
-                if(Host && members.Count>2){
-                    string pose=JsonUtility.ToJson(p);
-                    foreach(int recipient in members.Keys)
-                        if(recipient!=0 && recipient!=peer)wire.Send(recipient,pose);
-                }
+                if(Host && members.Count>2)SendPose((packed[0]&3)==peer ? raw : EncodePose(p),peer);
                 if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;}
                 break;
         }
@@ -395,7 +467,7 @@ public sealed partial class Coop : MonoBehaviour
     void ApplyRemoteFlash(Member member,Vector3 origin){
         if(member.hp<=0 || member.hidden || !member.body || !game || !game.enemy || !lamp)return;
         if(!(origin.sqrMagnitude<1e9f) || (origin-member.body.position).sqrMagnitude>9f)return;
-        var controller=local.GetComponent<PlayerFlashlightController>();
+        var controller=flashlightController;
         var enemy=game.enemy.GetComponentInChildren<EnemyBehaviour>();
         if(!controller || !enemy)return;
         Vector3 direction=enemy.transform.position+Vector3.up*1.2f-origin;
@@ -409,6 +481,7 @@ public sealed partial class Coop : MonoBehaviour
         enemy.ApplyFlashlightStun(controller.EnemyStunDuration);
     }
     bool Near(Member a,Member b)=>a.body && b.body && Vector3.Distance(a.body.position,b.body.position)<2.6f;
+    static readonly Unity.Profiling.ProfilerMarker syncMarker=new Unity.Profiling.ProfilerMarker("Quimera.SyncPose");
     void Update(){
         if(wire==null)return;
         wire.Poll(Receive);
@@ -431,14 +504,7 @@ public sealed partial class Coop : MonoBehaviour
         if(!Active || !ready || !local || end!="")return;
         var me=members[Id];
         me.hidden=local.IsHidden;
-        if(Time.unscaledTime>=nextSend){
-            nextSend=Time.unscaledTime+.05f;
-            Send(new Packet{op="pose",id=Id,pos=local.transform.position,yaw=local.transform.eulerAngles.y,
-                pitch=lamp ? Mathf.DeltaAngle(0f,lamp.transform.eulerAngles.x) : 0f,
-                hidden=me.hidden,lamp=lamp && lamp.isActiveAndEnabled && lamp.intensity>0,
-                boost=local.GetComponent<PlayerFlashlightController>()?.IsBoosting ?? false,
-                enemy=game.enemy.transform.position,rotation=game.enemy.transform.eulerAngles.y});
-        }
+        using(syncMarker.Auto())SyncPose(me);
         if(!Host && enemySeen){
             var e=game.enemy.transform;
             e.position=Vector3.Lerp(e.position,enemyPos,Time.deltaTime*18);
@@ -465,9 +531,11 @@ public sealed partial class Coop : MonoBehaviour
     }
     void OnGUI(){
         if(!Active)return;
+        if(end=="" && Event.current.type!=EventType.Repaint)return;
         GUI.depth=-1500;
         float x=Screen.width/2f;
-        var style=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter,fontSize=16};
+        var style=hudStyle ?? (hudStyle=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter,fontSize=16});
+        style.normal.textColor=Color.white;
         if(end!=""){
             GUI.Box(new Rect(x-190,Screen.height/2-70,380,130),end+"\n\n",style);
             if(end=="¡Escaparon juntos!")
@@ -482,9 +550,16 @@ public sealed partial class Coop : MonoBehaviour
                 GUI.Label(new Rect(x-160,Screen.height/2+50,320,25),Status,new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter});
             return;
         }
+        int exits=0,down=0;
+        foreach(var member in members.Values){if(member.exited)exits++;if(member.hp==0)down++;}
+        int key=Count*100+exits*10+down;
+        if(teamKey!=key){
+            teamKey=key;
+            teamText=$"Equipo {Count}   ·   En la salida {exits}/{Count}   ·   Caídos {down}";
+        }
         string msg=!ready?"Esperando al equipo…":Frozen?SpectatorHint():
             assisting>=0?"Mantené R para reanimar · "+(int)(progress*50)+"%":
-            "Equipo "+Count+"   ·   En la salida "+members.Values.Count(m=>m.exited)+"/"+Count+"   ·   Caídos "+members.Values.Count(m=>m.hp==0);
+            teamText;
         GUI.Box(new Rect(x-210,12,420,36),msg,style);
         if(assisting>=0 && progress>0){
             var color=GUI.color;
@@ -498,12 +573,19 @@ public sealed partial class Coop : MonoBehaviour
                 var friend=pair.Value;
                 if(pair.Key==Id || !friend.body)continue;
                 int distance=Mathf.RoundToInt(Vector3.Distance(friend.body.position,local.transform.position));
-                string state=friend.hp==0?"Caído":friend.exited?"Salida":friend.hp+" PV";
+
                 Vector3 delta=local.transform.InverseTransformDirection(friend.body.position-local.transform.position);
                 string direction=Mathf.Abs(delta.x)>Mathf.Abs(delta.z) ? (delta.x>0?"derecha":"izquierda") : (delta.z>0?"adelante":"atrás");
+                if(friend.label==null || friend.lastDistance!=distance || friend.lastHealth!=friend.hp ||
+                    friend.lastExited!=friend.exited || friend.lastDirection!=direction){
+                    string state=friend.hp==0?"Caído":friend.exited?"Salida":friend.hp+" PV";
+                    friend.label=$"J{pair.Key+1}   ·   {state}   ·   {distance} m {direction}";
+                    friend.lastDistance=distance;friend.lastHealth=friend.hp;
+                    friend.lastExited=friend.exited;friend.lastDirection=direction;
+                }
                 style.normal.textColor=friend.hp==0 ? new Color(1f,.59f,.43f) : friend.exited ? new Color(.39f,.96f,.76f) : Color.white;
                 GUI.Box(new Rect(12,60+row++*33,Mathf.Min(288,Screen.width-24),31),
-                    "J"+(pair.Key+1)+"   ·   "+state+"   ·   "+distance+" m "+direction,style);
+                    friend.label,style);
             }
         }
     }

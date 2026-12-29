@@ -1,4 +1,4 @@
-using System.Collections;
+
 using UnityEngine;
 
 [RequireComponent(typeof(Light))]
@@ -18,76 +18,86 @@ public class LightController : MonoBehaviour
 
     float originalIntensity;
 
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        originalIntensity = light.intensity;
-        if (enableFlicker && light.enabled)
-            StartCoroutine(Flick());
+    static readonly System.Random noise = new System.Random();
+    static float Range(float a,float b) => a+(float)noise.NextDouble()*(b-a);
+    bool powered, distant, flickering;
+    float nextPulse, nextBurst, burstEnd, nextToggle;
+    LightShadows originalShadows;
 
-        if (lightMesh != null)
-            lightMesh.material = light.enabled ? onMaterial : offMaterial; // Set initial material based on light state
+    void Awake()
+    {
+        if (!light) light = GetComponent<Light>();
+        originalIntensity = light.intensity;
+        originalShadows = light.shadows;
+        powered = light.enabled;
+        ApplyPower();
+    }
+
+    public void SetDistance(Vector3 cameraPosition)
+    {
+        float distance = (transform.position - cameraPosition).sqrMagnitude;
+        float cutoff = light.range + (distant ? 24f : 30f);
+        bool far = distance > cutoff * cutoff;
+        if (far != distant)
+        {
+            distant = far;
+            ApplyPower();
+        }
+        if (originalShadows != LightShadows.None)
+        {
+            float threshold = light.shadows == LightShadows.None ? 12f : 16f;
+            var shadows = CoopGraphics.Lightweight || distance > threshold * threshold
+                ? LightShadows.None : originalShadows;
+            if (light.shadows != shadows) light.shadows = shadows;
+        }
+    }
+
+    public void SetLightState(bool value)
+    {
+        powered = value;
+        ApplyPower();
+    }
+
+    void ApplyPower()
+    {
+        flickering = false;
+        nextBurst = Time.time + Range(3f, 10f);
+        nextPulse = Time.time + Range(0f, .1f);
+        light.intensity = originalIntensity;
+        Display(powered);
+    }
+
+    void Display(bool on)
+    {
+        light.enabled = on && !distant;
+        if (lightMesh) lightMesh.sharedMaterial = on ? onMaterial : offMaterial;
     }
 
     void Update()
     {
-        if (!light.enabled)
-            return;
-        
-        if (enableFlicker) // Randomly adjust the intensity to create a flickering effect
-            light.intensity = originalIntensity + Random.Range(-flickerIntensityRange, flickerIntensityRange);
-    }
-
-    IEnumerator Flick()
-    {
-        while (true)
+        if (!powered || distant || !enableFlicker) return;
+        float now = Time.time;
+        if (now >= nextBurst)
         {
-            StartCoroutine(FlickerEnable());
-            yield return new WaitForSeconds(Random.Range(3, 10));
+            flickering = true;
+            burstEnd = now + Range(.5f, 1.25f);
+            nextBurst = now + Range(3f, 10f);
+            nextToggle = now;
         }
-    }
-
-    IEnumerator FlickerEnable()
-    {
-        float duration = Random.Range(0.5f, 1.25f);
-        float elapsedTime = 0f;
-
-        while (elapsedTime < duration)
+        if (flickering && now >= burstEnd)
         {
-            ToggleLight();
-            float wait = Random.Range(0.05f, 0.15f);
-            elapsedTime += wait;
-            yield return new WaitForSeconds(wait);
+            flickering = false;
+            Display(true);
         }
-
-        ChangeLightState(true); // Ensure the light is on after flickering
-    }
-
-    public void SetLightState(bool enabled)
-    {
-        if (enabled == light.enabled)
-            return;
-
-        ChangeLightState(enabled);
-
-        if (!enableFlicker)
-            return;
-
-        if (enabled)
-            StartCoroutine(Flick());
-        else
-            StopAllCoroutines();
-    }
-
-    private void ToggleLight()
-    {
-        ChangeLightState(!light.enabled);
-    }
-
-    private void ChangeLightState(bool enabled)
-    {
-        light.enabled = enabled;
-        if (lightMesh != null)
-            lightMesh.material = enabled ? onMaterial : offMaterial; // Update material based on new state
+        else if (flickering && now >= nextToggle)
+        {
+            Display(!light.enabled);
+            nextToggle = now + Range(.05f, .15f);
+        }
+        if (light.enabled && now >= nextPulse)
+        {
+            nextPulse = now + .1f;
+            light.intensity = originalIntensity + Range(-flickerIntensityRange, flickerIntensityRange);
+        }
     }
 }
