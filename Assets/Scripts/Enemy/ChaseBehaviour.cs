@@ -100,6 +100,26 @@ public class ChaseBehaviour : Behaviour
         noiseTarget.position = enemyTransform.position;
     }
 
+    // A downed cooperative player must not remain in the current chase or its saved route.
+    public void ResetCoopPursuit()
+    {
+        currentPlayer = null;
+        state = ChaseState.Idle;
+        hasPreviousPlayerPosition = false;
+        hasBeforePreviousPlayerPosition = false;
+        lastKnownPlayerMoveDirection = Vector3.zero;
+        moveDirectionAtLoss = Vector3.zero;
+        lastSeenCell = null;
+        previousPlayerCellAtLoss = null;
+        targetNodeCell = null;
+        targetNoiseCell = null;
+        targetCupboard = null;
+        targetCupboardCell = null;
+        pathCells.Clear();
+        pathCellIndex = 0;
+        stateTimer = 0f;
+    }
+
     public void OnPlayerSeen(Transform player)
     {
         if (player == null)

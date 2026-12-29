@@ -249,8 +249,12 @@ public class EnemyBehaviour : MonoBehaviour
         if (EnemyController.CoopTargets == null || chaseBehaviour == null || patrolBehaviour == null)
             return;
 
-        if (player == fallen)
-            AssignTarget(null);
+        // The active chase can retain a different target from the detection cache.
+        // Clear both and select a living player again on the next update.
+        AssignTarget(null);
+        chaseBehaviour.ResetCoopPursuit();
+        SetState(EnemyState.Patrol);
+        patrolBehaviour.ResetToClosestPoint();
 
         findingCoopSurvivor = true;
         nextCoopRetargetTime = 0f;
