@@ -25,7 +25,12 @@ public static class SpriteMap
             case "pagedown": key = "page down"; break;
             case "delete": return Available("Del_Key_Light");
             case "backquote": key = "tilda"; break;
-            case "equals": key = "plus"; break;
+            case "equals": case "numpadplus": key = "plus"; break;
+            case "numpadmultiply": key = "asterisk"; break;
+            case "numpaddivide": key = "slash"; break;
+            case "numpadminus": key = "minus"; break;
+            case "numpadenter": key = "enter"; break;
+            case "numpadequals": key = "plus"; break;
             case "capslock": key = "caps lock"; break;
             case "numlock": key = "num lock"; break;
             case "leftbracket": key = "bracketleft"; break;

@@ -32,6 +32,9 @@ public static class QuimeraControls
         new Binding("viewLeft","Cámara anterior","SpectatorPrevious",null,"<Keyboard>/leftArrow"),
         new Binding("viewRight","Cámara siguiente","SpectatorNext",null,"<Keyboard>/rightArrow")
     };
+    static readonly Key[] specialKeys = { Key.NumpadPlus, Key.NumpadMinus, Key.NumpadMultiply,
+        Key.NumpadDivide, Key.NumpadEquals, Key.NumpadPeriod, Key.NumpadEnter,
+        Key.ContextMenu, Key.Slash, Key.Minus, Key.Equals };
     static int waiting=-1;
     static bool armed;
     static string notice="";
@@ -86,6 +89,10 @@ public static class QuimeraControls
             case "escape":return "Esc";case "leftAlt":return "Alt izq.";case "rightAlt":return "Alt der.";
             case "delete":return "Supr";case "pageUp":return "Re Pág";case "pageDown":return "Av Pág";
             case "backquote":return "`";case "equals":return "=";case "period":return ".";
+            case "numpadPlus":return "+ (num)";case "numpadMinus":return "- (num)";
+            case "numpadMultiply":return "* (num)";case "numpadDivide":return "/ (num)";
+            case "numpadEnter":return "Enter (num)";case "numpadEquals":return "= (num)";
+            case "numpadPeriod":return ". (num)";case "contextMenu":return "Menú";
             case "capsLock":return "Bloq Mayús";default:return key.ToUpperInvariant();}
     }
     static void DrawIcon(Rect rect,string path)
@@ -105,7 +112,7 @@ public static class QuimeraControls
             }
         }
         // Some keys have no matching sprite in the atlas. Keep the key visible.
-        GUI.Box(rect, ShortName(path), new GUIStyle(GUI.skin.box) { alignment=TextAnchor.MiddleCenter, fontSize=10 });
+        GUI.Box(rect, ShortName(path), new GUIStyle(GUI.skin.box) { alignment=TextAnchor.MiddleCenter, fontSize=9, wordWrap=true });
     }
     public static void UpdateCapture()
     {
@@ -121,6 +128,13 @@ public static class QuimeraControls
         if(keyboard!=null)
         {
             if(keyboard.escapeKey.wasPressedThisFrame){waiting=-1;notice="Cambio cancelado";return;}
+            // Check dedicated keys first; a simultaneous modifier must not mask them.
+            foreach (var code in specialKeys)
+            {
+                var key = keyboard[code];
+                if (key != null && key.wasPressedThisFrame)
+                { Assign("<Keyboard>/" + key.name); return; }
+            }
             foreach(var key in keyboard.allKeys) if(key.wasPressedThisFrame)
             { Assign("<Keyboard>/"+key.name); return; }
         }
