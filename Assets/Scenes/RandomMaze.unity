@@ -1710,15 +1710,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PauseMenuController
   menuSceneName: Menu Scene
-  titleText: {fileID: 1654014967}
-  mainButtons: {fileID: 433918177}
-  optionsMenu: {fileID: 1380492869}
-  volumeValueText: {fileID: 2110347439}
-  volumeSlider: {fileID: 1436326493}
-  sensitivityValueText: {fileID: 2008236260}
-  sensitivitySlider: {fileID: 490004765}
-  creativoToggle: {fileID: 170487632}
-  creativoToggleText: {fileID: 1708280209}
 --- !u!1 &758151399
 GameObject:
   m_ObjectHideFlags: 0
@@ -2552,7 +2543,7 @@ AudioSource:
   m_GameObject: {fileID: 1201291543}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: -883708925467414959, guid: 33ac4f06e4493de4f81c020d856a4f7e, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -2649,7 +2640,7 @@ AudioSource:
   m_GameObject: {fileID: 1201291543}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: -883708925467414959, guid: 33ac4f06e4493de4f81c020d856a4f7e, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -2775,7 +2766,7 @@ AudioSource:
   m_GameObject: {fileID: 1201291543}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: -883708925467414959, guid: 33ac4f06e4493de4f81c020d856a4f7e, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
@@ -5372,12 +5363,15 @@ MonoBehaviour:
   - prefab: {fileID: 8076561751786028043, guid: 44ebb02d2d190fa4880f6325b3fa01dc, type: 3}
     minAmount: 6
     maxAmount: 10
+    visualOnlyDecoration: 0
   - prefab: {fileID: 700100000000000001, guid: 6dd59c8b21144dd8b2f8eb293041d7f1, type: 3}
     minAmount: 4
     maxAmount: 7
+    visualOnlyDecoration: 0
   - prefab: {fileID: 7693422668984988457, guid: 6d417376ab4980049aa15ac15ebd8ca7, type: 3}
     minAmount: 1
     maxAmount: 3
+    visualOnlyDecoration: 0
   - prefab: {fileID: 4933338174074071826, guid: d4a6509ff93ee274ebeb1aedb245607b, type: 3}
     minAmount: 0
     maxAmount: 2

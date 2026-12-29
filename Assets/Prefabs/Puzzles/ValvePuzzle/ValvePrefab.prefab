@@ -415,6 +415,11 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 3cba6612b026fea4090bb7c3e26210ad, type: 2}
   turningAudioClip: {fileID: 8300000, guid: daaf849e3f045e44282fb62a1764d0a8, type: 3}
   activationAudioClip: {fileID: 8300000, guid: d9e638d5c2fc603498824b6bfec4ea0c, type: 3}
+  steamParticleSystem: {fileID: 0}
+  interactionSteamEmissionRate: 25
+  failSteamDuration: 2.5
+  failSteamEmissionRate: 120
+  failAudioClip: {fileID: 0}
   requiredInteractionTime: 2.5
   lockDuration: 5
   blockedJiggleDuration: 0.2
@@ -449,7 +454,7 @@ AudioSource:
   m_GameObject: {fileID: 8441335169136120087}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 2965631807164608322, guid: 33ac4f06e4493de4f81c020d856a4f7e, type: 2}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: daaf849e3f045e44282fb62a1764d0a8, type: 3}
   m_PlayOnAwake: 0

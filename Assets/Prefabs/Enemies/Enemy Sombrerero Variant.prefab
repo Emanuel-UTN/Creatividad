@@ -160,7 +160,7 @@ PrefabInstance:
       objectReference: {fileID: 8300000, guid: 28bf106ed9ac482449e2c0dd7518f5c9, type: 3}
     - target: {fileID: 781131125439351914, guid: 7f427cc955f5aed4d8cc173dd8810683, type: 3}
       propertyPath: m_Name
-      value: Enemy Sombrerero
+      value: Enemy Sombrerero Variant
       objectReference: {fileID: 0}
     - target: {fileID: 2820214097209093906, guid: 7f427cc955f5aed4d8cc173dd8810683, type: 3}
       propertyPath: offset
@@ -206,6 +206,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7878042864535016775, guid: 7f427cc955f5aed4d8cc173dd8810683, type: 3}
+      propertyPath: OutputAudioMixerGroup
+      value: 
+      objectReference: {fileID: 6299944231016358373, guid: 33ac4f06e4493de4f81c020d856a4f7e, type: 2}
     - target: {fileID: 8246497944180058740, guid: 7f427cc955f5aed4d8cc173dd8810683, type: 3}
       propertyPath: m_Height
       value: 2.75
