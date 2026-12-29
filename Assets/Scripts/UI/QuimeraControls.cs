@@ -38,6 +38,7 @@ public static class QuimeraControls
     static int waiting=-1;
     static bool armed;
     static string notice="";
+    static int noticeRow=-1;
     static InputActionAsset active;
     public static event Action BindingsChanged;
     public static bool Capturing => waiting>=0;
@@ -69,6 +70,15 @@ public static class QuimeraControls
     {
         foreach(var b in bindings) if(b.action==action && b.part==null) return ShortName(b.Path);
         return action;
+    }
+    public static string SpriteTag(string action)
+    {
+        foreach(var b in bindings) if(b.action==action && b.part==null)
+        {
+            string name=SpriteMap.ForControl(b.Path.Substring(b.Path.IndexOf('/')+1));
+            return string.IsNullOrEmpty(name) ? "["+ShortName(b.Path)+"]" : "<sprite name=\""+name+"\">";
+        }
+        return "["+action+"]";
     }
     public static bool Pressed(string action, bool held=false)
     {
@@ -148,12 +158,26 @@ public static class QuimeraControls
     static void Assign(string path)
     {
         var selected=bindings[waiting];
-        foreach(var other in bindings) if(other!=selected && other.Path==path)
-        { notice="Esa tecla ya está asignada a " + other.label + "."; waiting=-1; return; }
+        foreach(var other in bindings) if(other!=selected && string.Equals(other.Path,path,StringComparison.OrdinalIgnoreCase))
+        { notice="Esa tecla ya está en uso por: " + other.label + "."; noticeRow=waiting; waiting=-1; return; }
+        // The Input System also has secondary keyboard bindings, such as arrow keys.
+        if (active)
+            foreach(var other in bindings)
+            {
+                if(other==selected)continue;
+                var action=active.FindAction("Player/"+other.action,false);
+                if(action==null)continue;
+                foreach(var binding in action.bindings)
+                {
+                    if(other.part!=null && binding.name!=other.part)continue;
+                    if(!binding.isComposite && string.Equals(binding.effectivePath,path,StringComparison.OrdinalIgnoreCase))
+                    { notice="Esa tecla ya está en uso por: " + other.label + "."; noticeRow=waiting; waiting=-1; return; }
+                }
+            }
         PlayerPrefs.SetString("QuimeraKey."+selected.id,path);
         PlayerPrefs.Save();
         if(active)Apply(active);
-        notice="Tecla guardada"; waiting=-1;
+        notice="Tecla guardada"; noticeRow=waiting; waiting=-1;
         BindingsChanged?.Invoke();
     }
     public static void Cancel(){waiting=-1;}
@@ -168,13 +192,14 @@ public static class QuimeraControls
             var icon=GUILayoutUtility.GetRect(38,38,GUILayout.Width(38),GUILayout.Height(38));
             if(Event.current.type==EventType.Repaint)DrawIcon(icon,b.Path);
             string text=b.label+"   ·   "+(waiting==i?"Presioná una tecla…":ShortName(b.Path));
-            if(GUILayout.Button(text,button)){waiting=i;armed=false;notice="";}
+            if(GUILayout.Button(text,button)){waiting=i;armed=false;notice="";noticeRow=-1;}
             GUILayout.EndHorizontal();
+            if(noticeRow==i && !string.IsNullOrEmpty(notice)) GUILayout.Label(notice,body);
         }
         if(GUILayout.Button("Restablecer teclas",button))
         {
             foreach(var b in bindings)PlayerPrefs.DeleteKey("QuimeraKey."+b.id);
-            PlayerPrefs.Save();if(active)Apply(active);waiting=-1;notice="Teclas restablecidas"; BindingsChanged?.Invoke();
+            PlayerPrefs.Save();if(active)Apply(active);waiting=-1;noticeRow=-1;notice="Teclas restablecidas"; BindingsChanged?.Invoke();
         }
     }
 }

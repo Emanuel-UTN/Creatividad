@@ -32,7 +32,7 @@ public class StartUI : MonoBehaviour
 
     private void RefreshCloseLabel()
     {
-        if (closeLabel) closeLabel.text = "Cerrar [" + QuimeraControls.Display("Interact") + "]";
+        if (closeLabel) closeLabel.text = "Cerrar " + QuimeraControls.SpriteTag("Interact");
     }
     private void OnDestroy() => QuimeraControls.BindingsChanged -= RefreshCloseLabel;
 
