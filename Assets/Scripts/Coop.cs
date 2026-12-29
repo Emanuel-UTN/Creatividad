@@ -22,7 +22,7 @@ public sealed partial class Coop : MonoBehaviour
         public int id,n;
         public Vector3 pos,enemy;
         public float yaw,rotation,radius;
-        public bool lamp,hidden;
+        public bool lamp,hidden,boost;
         public float pitch;
     }
     class Member {
@@ -211,6 +211,9 @@ public sealed partial class Coop : MonoBehaviour
         ready=true; Send(new Packet{op="go"});
     }
     public static void SendEvent(string payload){ if(Active)self.Send(new Packet{op="event",data=payload,id=Id}); }
+    public static void RequestFlashlightStun(Vector3 origin){
+        if(Active && !Host && self.ready && !Frozen)self.Send(new Packet{op="flash",pos=origin});
+    }
     public static void Noise(Vector3 pos,float radius){
         if(Active && !Host && self.ready)self.Send(new Packet{op="sound",pos=pos,radius=radius});
     }
@@ -317,6 +320,7 @@ public sealed partial class Coop : MonoBehaviour
             if(p.op=="loaded"){m.loaded=true;CheckReady();return;}
             if(!ready)return;
             if(p.op=="sound"){ game.AlertEnemy(p.pos,Mathf.Clamp(p.radius,0,100));return; }
+            if(p.op=="flash"){ ApplyRemoteFlash(m,p.pos);return; }
             if(p.op=="revive"){
                 if(m.hp>0 && members.TryGetValue(p.n,out var victim) && victim.hp==0 && Near(m,victim))Health(p.n,50);
                 return;
@@ -339,7 +343,7 @@ public sealed partial class Coop : MonoBehaviour
                 if(p.id==Id || !m.avatar || !(p.pos.sqrMagnitude<1e9f))return;
                 m.hidden=p.hidden;
                 p.pitch = p.pitch >= -90f && p.pitch <= 90f ? p.pitch : 0f;
-                m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch);
+                m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch,p.boost);
                 if(Host && members.Count>2){
                     string pose=JsonUtility.ToJson(p);
                     foreach(int recipient in members.Keys)
@@ -348,6 +352,22 @@ public sealed partial class Coop : MonoBehaviour
                 if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;}
                 break;
         }
+    }
+    void ApplyRemoteFlash(Member member,Vector3 origin){
+        if(member.hp<=0 || member.hidden || !member.body || !game || !game.enemy || !lamp)return;
+        if(!(origin.sqrMagnitude<1e9f) || (origin-member.body.position).sqrMagnitude>9f)return;
+        var controller=local.GetComponent<PlayerFlashlightController>();
+        var enemy=game.enemy.GetComponentInChildren<EnemyBehaviour>();
+        if(!controller || !enemy)return;
+        Vector3 direction=enemy.transform.position+Vector3.up*1.2f-origin;
+        float distance=direction.magnitude;
+        if(distance<0.001f || distance>lamp.range*1.1f)return;
+        foreach(var hit in Physics.RaycastAll(origin,direction/distance,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
+            var t=hit.transform;
+            if(!t || t==member.body || t.IsChildOf(member.body) || t==enemy.transform || t.IsChildOf(enemy.transform))continue;
+            return;
+        }
+        enemy.ApplyFlashlightStun(controller.EnemyStunDuration);
     }
     bool Near(Member a,Member b)=>a.body && b.body && Vector3.Distance(a.body.position,b.body.position)<2.6f;
     void Update(){
@@ -377,6 +397,7 @@ public sealed partial class Coop : MonoBehaviour
             Send(new Packet{op="pose",id=Id,pos=local.transform.position,yaw=local.transform.eulerAngles.y,
                 pitch=lamp ? Mathf.DeltaAngle(0f,lamp.transform.eulerAngles.x) : 0f,
                 hidden=me.hidden,lamp=lamp && lamp.isActiveAndEnabled && lamp.intensity>0,
+                boost=local.GetComponent<PlayerFlashlightController>()?.IsBoosting ?? false,
                 enemy=game.enemy.transform.position,rotation=game.enemy.transform.eulerAngles.y});
         }
         if(!Host && enemySeen){

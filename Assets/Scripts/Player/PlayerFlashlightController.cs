@@ -29,6 +29,9 @@ public class PlayerFlashlightController : MonoBehaviour
     private bool flashlightCanTurnOn = true;
 
     public float BaseLightIntensity => baseLightIntensity;
+    public float BoostedIntensityMultiplier => Mathf.Max(1f, boostedIntensityMultiplier);
+    public bool IsBoosting => isBoostingFlashlight && flashlight != null && flashlight.isActiveAndEnabled && CanUseFlashlight();
+    public float EnemyStunDuration => enemyStunDuration;
     public float CurrentFlashlightBattery => flashlightBattery;
     public float MaxFlashlightBattery => maxFlashlightBattery;
     public float FlashlightBatteryNormalized =>
@@ -318,7 +321,10 @@ public class PlayerFlashlightController : MonoBehaviour
         if (!HasClearFlashlightSight(origin, enemyTransform, distance))
             return;
 
-        enemyBehaviour.ApplyFlashlightStun(enemyStunDuration);
+        if (Coop.Active && !Coop.Host)
+            Coop.RequestFlashlightStun(origin);
+        else
+            enemyBehaviour.ApplyFlashlightStun(enemyStunDuration);
     }
 
     private bool HasClearFlashlightSight(Vector3 origin, Transform enemyTransform, float distance)

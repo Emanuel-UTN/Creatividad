@@ -6,7 +6,7 @@ public sealed class CoopAvatar : MonoBehaviour
     GameObject lamp;
     Light beam;
     Vector3 target;
-    float targetYaw, targetPitch, stride;
+    float targetYaw, targetPitch, stride, beamBaseIntensity, beamBoostMultiplier = 1f;
     bool down, hidden;
     Renderer[] renderers;
     Material suit, dark, visor, glow;
@@ -93,7 +93,9 @@ public sealed class CoopAvatar : MonoBehaviour
             beam.enableSpotReflector = flashlight.enableSpotReflector;
             beam.color = flashlight.color;
             var controller = flashlight.GetComponentInParent<PlayerFlashlightController>();
-            beam.intensity = controller != null ? controller.BaseLightIntensity : flashlight.intensity;
+            beamBaseIntensity = controller != null ? controller.BaseLightIntensity : flashlight.intensity;
+            beamBoostMultiplier = controller != null ? controller.BoostedIntensityMultiplier : 1f;
+            beam.intensity = beamBaseIntensity;
             beam.cookie = flashlight.cookie;
             beam.range = flashlight.range;
             beam.spotAngle = flashlight.spotAngle;
@@ -110,7 +112,7 @@ public sealed class CoopAvatar : MonoBehaviour
         target = transform.position;
     }
 
-    public void Pose(Vector3 position, float yaw, bool lightOn, bool down, bool hidden, float pitch = 0f)
+    public void Pose(Vector3 position, float yaw, bool lightOn, bool down, bool hidden, float pitch = 0f, bool boosted = false)
     {
         target = position;
         targetYaw = yaw;
@@ -119,7 +121,10 @@ public sealed class CoopAvatar : MonoBehaviour
         this.hidden = hidden;
         lamp.SetActive(lightOn && !down && !hidden);
         if (beam != null)
+        {
             beam.enabled = lamp.activeSelf;
+            beam.intensity = beamBaseIntensity * (boosted ? beamBoostMultiplier : 1f);
+        }
     }
 
     void Update()
