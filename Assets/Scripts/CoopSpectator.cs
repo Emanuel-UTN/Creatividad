@@ -36,11 +36,10 @@ public sealed partial class Coop
 
         int index = System.Array.IndexOf(spectatorTargets, spectatorTarget, 0, count);
         if (index < 0) index = 0;
-        var keyboard = Keyboard.current;
-        if (!GameController.IsPaused && keyboard != null)
+        if (!GameController.IsPaused)
         {
-            if (keyboard.rightArrowKey.wasPressedThisFrame) index = (index + 1) % count;
-            else if (keyboard.leftArrowKey.wasPressedThisFrame) index = (index + count - 1) % count;
+            if (QuimeraControls.Pressed("SpectatorNext")) index = (index + 1) % count;
+            else if (QuimeraControls.Pressed("SpectatorPrevious")) index = (index + count - 1) % count;
         }
 
         spectatorTarget = spectatorTargets[index];
@@ -109,6 +108,6 @@ public sealed partial class Coop
     {
         if (!spectatorCamera) return "Caíste · Un compañero puede reanimarte";
         var targetName = spectatorTarget == Id ? "Tu cuerpo" : "Jugador " + (spectatorTarget + 1);
-        return targetName + " · ← / → Cambiar vista";
+        return targetName + " · " + QuimeraControls.Display("SpectatorPrevious") + " / " + QuimeraControls.Display("SpectatorNext") + " Cambiar vista";
     }
 }

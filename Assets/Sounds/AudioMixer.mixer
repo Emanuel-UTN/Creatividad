@@ -81,7 +81,15 @@ AudioMixerController:
   m_SuspendThreshold: -80
   m_EnableSuspend: 1
   m_UpdateMode: 0
-  m_ExposedParameters: []
+  m_ExposedParameters:
+  - guid: a5b9a6590983c784c8aa70fc812f1f27
+    name: PlayerVolume
+  - guid: 38b8576c138ba05458ca26a6e64a2db6
+    name: AmbientVolume
+  - guid: ab048620b1eaf764b920a3f2058c8a3a
+    name: EffectsVolume
+  - guid: 7f2cbc78f27d660408b8c279f1416066
+    name: EnemiesVolume
   m_AudioMixerGroupViews:
   - guids:
     - d887bb405107d644985f234869c21e75

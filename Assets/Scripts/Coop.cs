@@ -523,7 +523,7 @@ public sealed partial class Coop : MonoBehaviour
         if(me.hp>0 && !GameController.IsPaused)
             foreach(var kv in members)if(kv.Value.hp==0 && Near(me,kv.Value)){target=kv.Key;break;}
         if(target!=assisting){progress=0;assisting=target;}
-        if(target<0 || Keyboard.current==null || !Keyboard.current.rKey.isPressed)progress=0;
+        if(target<0 || !QuimeraControls.Pressed("Recharge", true))progress=0;
         else if((progress+=Time.deltaTime)>=2){
             if(Host)Health(target,50);else Send(new Packet{op="revive",n=target});
             progress=0;
@@ -558,7 +558,7 @@ public sealed partial class Coop : MonoBehaviour
             teamText=$"Equipo {Count}   ·   En la salida {exits}/{Count}   ·   Caídos {down}";
         }
         string msg=!ready?"Esperando al equipo…":Frozen?SpectatorHint():
-            assisting>=0?"Mantené R para reanimar · "+(int)(progress*50)+"%":
+            assisting>=0?"Mantené " + QuimeraControls.Display("Recharge") + " para reanimar · "+(int)(progress*50)+"%":
             teamText;
         GUI.Box(new Rect(x-210,12,420,36),msg,style);
         if(assisting>=0 && progress>0){

@@ -9,9 +9,14 @@ public class StartUI : MonoBehaviour
     public AudioSource backgroundVoice;
     public AudioClip voiceClip;
 
+    private TMPro.TMP_Text closeLabel;
     void Awake()
     {
         gameObject.SetActive(true);
+        foreach (var label in GetComponentsInChildren<TMPro.TMP_Text>(true))
+            if (label.text == "Cerrar [E]") { closeLabel=label; break; }
+        QuimeraControls.BindingsChanged += RefreshCloseLabel;
+        RefreshCloseLabel();
 
         if (signImage == null)
             signImage = gameObject.AddComponent<RawImage>();
@@ -25,15 +30,22 @@ public class StartUI : MonoBehaviour
         
     }
 
+    private void RefreshCloseLabel()
+    {
+        if (closeLabel) closeLabel.text = "Cerrar [" + QuimeraControls.Display("Interact") + "]";
+    }
+    private void OnDestroy() => QuimeraControls.BindingsChanged -= RefreshCloseLabel;
+
     public static bool Showing { get; private set; }
     private float closeAt;
+    private AudioSource playingVoice;
 
     private void OnDisable() => Showing = false;
 
     private void Update()
     {
         if (!Showing) return;
-        if (Time.unscaledTime >= closeAt || Keyboard.current?.eKey.wasPressedThisFrame == true)
+        if (Time.unscaledTime >= closeAt || QuimeraControls.Pressed("Interact"))
             CloseSign();
     }
 
@@ -42,7 +54,20 @@ public class StartUI : MonoBehaviour
         gameObject.SetActive(true);
         Showing = true;
         closeAt = Time.unscaledTime + (voiceClip ? voiceClip.length : 20f);
-        if (voiceClip) backgroundVoice.Play();
+        if (voiceClip)
+        {
+            if (playingVoice) Destroy(playingVoice.gameObject);
+            var voiceObject = new GameObject("Voz de la carta");
+            playingVoice = voiceObject.AddComponent<AudioSource>();
+            playingVoice.clip = voiceClip;
+            playingVoice.outputAudioMixerGroup = backgroundVoice.outputAudioMixerGroup;
+            playingVoice.volume = backgroundVoice.volume;
+            playingVoice.pitch = backgroundVoice.pitch;
+            playingVoice.spatialBlend = 0f;
+            playingVoice.ignoreListenerPause = true;
+            playingVoice.Play();
+            Destroy(voiceObject, voiceClip.length / Mathf.Max(.01f, Mathf.Abs(playingVoice.pitch)) + 2f);
+        }
 
         GameController.SetPaused(true);
 

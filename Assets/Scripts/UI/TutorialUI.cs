@@ -43,6 +43,14 @@ public class TutorialUI : MonoBehaviour
             return;
         }
         Instance = this;
+        QuimeraControls.BindingsChanged += RefreshBinding;
+    }
+
+    private void RefreshBinding()
+    {
+        if (currentActionReference == null || currentActionReference.action == null || !textUI) return;
+        var device = Gamepad.current != null ? DeviceType.Gamepad : DeviceType.Keyboard;
+        textUI.text = $"Utiliza {GetSpriteTagForActionForDevice(currentActionReference, device)} para {currentMessage}";
     }
 
     private void Update()
@@ -73,6 +81,7 @@ public class TutorialUI : MonoBehaviour
 
     private string currentMessage;
     private InputActionReference currentActionReference;
+    private InputActionReference runtimeActionReference;
     private bool currentHideOnInput;
     private System.Collections.Generic.List<InputAction> subscribedActions = new System.Collections.Generic.List<InputAction>();
 
@@ -85,6 +94,12 @@ public class TutorialUI : MonoBehaviour
 
         tutorialsCompleted = AppendToArray(tutorialsCompleted, message);
 
+        // Tutorials must subscribe to the same PlayerInput instance used by the player.
+        if (runtimeActionReference) Destroy(runtimeActionReference);
+        var resolved = QuimeraControls.Resolve(actionReference != null ? actionReference.action : null);
+        runtimeActionReference = resolved != null ? InputActionReference.Create(resolved) : null;
+        actionReference = runtimeActionReference;
+        if (actionReference == null) return;
         // Store for dynamic updates
         currentMessage = message;
         currentActionReference = actionReference;
@@ -132,9 +147,12 @@ public class TutorialUI : MonoBehaviour
     {
         string key = binding.ToLower();
 
+        if (key == "leftshift" || key == "rightshift") key = "shift";
+        if (key == "leftctrl" || key == "rightctrl") key = "ctrl";
+        if (key.EndsWith("arrow")) key = key.Substring(0, key.Length - 5);
         if (SpriteMap.spriteMap.TryGetValue(key, out string spriteName))
         {
-            return $"<sprite name=\"{spriteName}\">";
+            return $"<sprite name=\"{SpriteMap.Available(spriteName)}\">";
         }
 
         return $"[{binding}]";
@@ -145,21 +163,21 @@ public class TutorialUI : MonoBehaviour
         if (control == null) return "";
         string key = control.name.ToLower();
         if (SpriteMap.spriteMap.TryGetValue(key, out string spriteName))
-            return $"<sprite name=\"{spriteName}\">";
+            return $"<sprite name=\"{SpriteMap.Available(spriteName)}\">";
 
         // Fallback: try layout-based keys (gamepad vs keyboard)
         if (control.device is Gamepad)
         {
             key = control.name.ToLower();
             if (SpriteMap.spriteMap.TryGetValue(key, out spriteName))
-                return $"<sprite name=\"{spriteName}\">";
+                return $"<sprite name=\"{SpriteMap.Available(spriteName)}\">";
         }
 
         if (control.device is Keyboard)
         {
             key = control.name.ToLower();
             if (SpriteMap.spriteMap.TryGetValue(key, out spriteName))
-                return $"<sprite name=\"{spriteName}\">";
+                return $"<sprite name=\"{SpriteMap.Available(spriteName)}\">";
         }
 
         return $"[{control.displayName}]";
@@ -263,10 +281,12 @@ public class TutorialUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        QuimeraControls.BindingsChanged -= RefreshBinding;
         if (currentActionReference != null && currentActionReference.action != null)
             currentActionReference.action.performed -= OnActionPerformed;
 
         UnsubscribeEnabledActions();
+        if (runtimeActionReference) Destroy(runtimeActionReference);
     }
 
     private void SubscribeToEnabledActions()

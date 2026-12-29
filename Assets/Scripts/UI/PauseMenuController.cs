@@ -26,6 +26,10 @@ public class PauseMenuController : MonoBehaviour
         }
     }
 
+    private bool sound, controls;
+    private Vector2 controlsScroll;
+    private void LateUpdate() { if (GameController.IsPaused && controls) QuimeraControls.UpdateCapture(); }
+
     public void TogglePause()
     {
         if (StartUI.Showing) return;
@@ -85,18 +89,41 @@ public class PauseMenuController : MonoBehaviour
             normal = { textColor = new Color(1f, 1f, 1f, 0.75f) }
         };
 
-        GUI.Label(new Rect(panelRect.x, panelRect.y + 16f, panelRect.width, 40f), "PAUSA", titleStyle);
+        GUI.Label(new Rect(panelRect.x, panelRect.y + 16f, panelRect.width, 40f), sound ? "SONIDO" : controls ? "TECLAS" : "PAUSA", titleStyle);
 
         float itemWidth = panelRect.width - 40f;
         float itemX = panelRect.x + 20f;
         float itemY = panelRect.y + 70f;
         float itemHeight = 44f;
 
-        float globalVolume = AudioManager.MasterVolume;
-        GUI.Label(new Rect(itemX, itemY, itemWidth, 24f), $"Volumen: {Mathf.RoundToInt(globalVolume * 100f)}%", labelStyle);
-        itemY += 26f;
-        AudioManager.SetMasterVolume(GUI.HorizontalSlider(new Rect(itemX, itemY + 8f, itemWidth, 20f), globalVolume, 0f, 1f));
-        itemY += 34f;
+        if (controls)
+        {
+            GUILayout.BeginArea(new Rect(itemX, itemY, itemWidth, 430f));
+            controlsScroll=GUILayout.BeginScrollView(controlsScroll);
+            QuimeraControls.Draw(buttonStyle, labelStyle);
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+            if (GUI.Button(new Rect(itemX, itemY + 440f, itemWidth, itemHeight), "Volver a pausa", buttonStyle))
+            { QuimeraControls.Cancel(); controls=false; }
+            GUI.matrix = previousMatrix;
+            return;
+        }
+        if (sound)
+        {
+            AudioManager.DrawSoundSliders(new Rect(itemX, itemY, itemWidth, 380f), labelStyle);
+            if (GUI.Button(new Rect(itemX, itemY + 400f, itemWidth, itemHeight), "Volver a pausa", buttonStyle))
+            {
+                PlayerPrefs.Save();
+                sound = false;
+            }
+            GUI.matrix = previousMatrix;
+            return;
+        }
+        if (GUI.Button(new Rect(itemX, itemY, itemWidth * .49f, itemHeight), "Sonido", buttonStyle))
+            sound = true;
+        if (GUI.Button(new Rect(itemX + itemWidth * .51f, itemY, itemWidth * .49f, itemHeight), "Teclas", buttonStyle))
+            controls = true;
+        itemY += 60f;
 
         // --- SLIDER SENSIBILIDAD ---
         GUI.Label(new Rect(itemX, itemY, itemWidth, 24f), $"Sensibilidad: {mouseSensitivity:F2}", labelStyle);
@@ -139,7 +166,7 @@ public class PauseMenuController : MonoBehaviour
         if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), effectsText, buttonStyle))
             CoopGraphics.SetExtraEffects(!CoopGraphics.ExtraEffectsEnabled);
 
-        GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), "ESC o P para pausar o reanudar", infoStyle);
+        GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), QuimeraControls.Display("Pause") + " para pausar o reanudar", infoStyle);
         GUI.matrix = previousMatrix;
     }
 
@@ -153,6 +180,8 @@ public class PauseMenuController : MonoBehaviour
 
     private void ResumeGame()
     {
+        if (sound) PlayerPrefs.Save();
+        sound = false; controls = false; QuimeraControls.Cancel();
         GameController.SetPaused(false);
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.Locked;

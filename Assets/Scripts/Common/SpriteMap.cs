@@ -2,6 +2,15 @@ using System.Collections.Generic;
 
 public static class SpriteMap
 {
+    public static string Available(string spriteName)
+    {
+        var atlas = TMPro.TMP_Settings.defaultSpriteAsset;
+        if (!atlas || string.IsNullOrEmpty(spriteName)) return spriteName;
+        if (atlas.GetSpriteIndexFromName(spriteName) >= 0) return spriteName;
+        string alternate = spriteName.EndsWith("_Light") ? spriteName.Substring(0, spriteName.Length - 6) + "_Dark" : spriteName;
+        return atlas.GetSpriteIndexFromName(alternate) >= 0 ? alternate : spriteName;
+    }
+
     // Relación botón -> nombre sprite TMP
     public static readonly Dictionary<string, string> spriteMap = new Dictionary<string, string>()
     {

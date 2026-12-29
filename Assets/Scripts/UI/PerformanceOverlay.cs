@@ -227,7 +227,7 @@ public sealed class PerformanceOverlay : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!IsEnabled) return;
+        if (!IsEnabled || GameController.IsPaused) return;
         if(Event.current.type!=EventType.Repaint)return;
         if (textStyle == null)
         {

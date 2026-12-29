@@ -31,7 +31,35 @@ public class AudioManager : MonoBehaviour
 
         AudioListener.volume = value;
         PlayerPrefs.SetFloat(MasterVolumePreference, value);
-        PlayerPrefs.Save();
+    }
+
+    private static readonly string[] Labels = { "General", "Jugador", "Ambiente y música", "Efectos", "Enemigos" };
+    private static readonly string[] Parameters = { MasterVolumePreference, "PlayerVolume", "AmbientVolume", "EffectsVolume", "EnemiesVolume" };
+    private static UnityEngine.Audio.AudioMixer mixer;
+
+    private static void ApplyGroup(int i, float value)
+    {
+        if (mixer && !mixer.SetFloat(Parameters[i], value <= .0001f ? -80f : 20f * Mathf.Log10(value)))
+            Debug.LogWarning("Parámetro de audio no disponible: " + Parameters[i]);
+    }
+
+    public static void DrawSoundSliders(Rect area, GUIStyle label)
+    {
+        float row = area.height / Labels.Length;
+        for (int i = 0; i < Labels.Length; i++)
+        {
+            float y = area.y + row * i;
+            float value = i == 0 ? MasterVolume : Mathf.Clamp01(PlayerPrefs.GetFloat(Parameters[i], 1f));
+            GUI.Label(new Rect(area.x, y, area.width, 26f), $"{Labels[i]}   {Mathf.RoundToInt(value * 100)}%", label);
+            float next = GUI.HorizontalSlider(new Rect(area.x, y + 33f, area.width, 22f), value, 0f, 1f);
+            if (Mathf.Approximately(value, next)) continue;
+            if (i == 0) SetMasterVolume(next);
+            else
+            {
+                PlayerPrefs.SetFloat(Parameters[i], next);
+                ApplyGroup(i, next);
+            }
+        }
     }
 
 
@@ -78,6 +106,11 @@ public class AudioManager : MonoBehaviour
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
+        // Both music sources route to Ambient on the same mixer as the other groups.
+        mixer = sourceA.outputAudioMixerGroup ? sourceA.outputAudioMixerGroup.audioMixer : null;
+        for (int i = 1; i < Parameters.Length; i++)
+            ApplyGroup(i, Mathf.Clamp01(PlayerPrefs.GetFloat(Parameters[i], 1f)));
+
         activeSource = sourceA;
         inactiveSource = sourceB;
 

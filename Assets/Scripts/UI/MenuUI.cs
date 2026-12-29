@@ -10,7 +10,7 @@ public class MenuUI : MonoBehaviour
     [SerializeField] private string subtitle = "Tu mascota fue secuestrada por una corporacion turbia. Entra, encontrala y sali con vida.";
     [SerializeField] private string objectiveText = "Busca la puerta de salida, reunite con las llaves y esquiva al Cuidador.";
     [SerializeField] private string hintText = "Vas a aprender todo jugando: la puerta te dice cuantas llaves necesita cuando la encuentres.";
-    private bool showHowToPlay, lobby, settings;
+    private bool showHowToPlay, lobby, settings, sound, controls;
     private Font menuFont;
     private float sensitivity;
     private string copiedAddress = "";
@@ -37,6 +37,7 @@ public class MenuUI : MonoBehaviour
         if (Coop.Host) CoopTunnel.CheckTimeout();
     }
 #endif
+    private void LateUpdate() { if (settings && controls) QuimeraControls.UpdateCapture(); }
     private Vector2 scroll;
     private Texture2D backdrop, panel, normalButton, hoverButton;
     private static Texture2D Solid(Color c) {
@@ -129,17 +130,34 @@ public class MenuUI : MonoBehaviour
             GUILayout.Space(12);
         }
         if (settings)
-            GUILayout.Label("AJUSTES", heading);
+            GUILayout.Label(sound ? "SONIDO" : controls ? "TECLAS" : "AJUSTES", heading);
         else if (lobby)
         {
             GUILayout.Label("COOPERATIVO  ·  2 A 4", heading);
-            GUILayout.Label("Reúnan las llaves y lleguen juntos a la salida. Mantené R junto a un compañero para reanimarlo.", body);
+            GUILayout.Label("Reúnan las llaves y lleguen juntos a la salida. Mantené " + QuimeraControls.Display("Recharge") + " junto a un compañero para reanimarlo.", body);
         }
-        if (settings)
+        if (settings && controls)
         {
-            float volume = AudioManager.MasterVolume;
-            GUILayout.Label("Volumen  " + Mathf.RoundToInt(volume * 100) + "%", body);
-            AudioManager.SetMasterVolume(GUILayout.HorizontalSlider(volume, 0f, 1f));
+            QuimeraControls.Draw(button, body);
+            if (GUILayout.Button("Volver a ajustes", button)) { QuimeraControls.Cancel(); controls=false; scroll=Vector2.zero; }
+        }
+        else if (settings && sound)
+        {
+            Rect audioArea = GUILayoutUtility.GetRect(0f, 340f, GUILayout.ExpandWidth(true));
+            audioArea.x += 16f;
+            audioArea.width -= 32f;
+            AudioManager.DrawSoundSliders(audioArea, body);
+            if (GUILayout.Button("Volver a ajustes", button))
+            {
+                PlayerPrefs.Save();
+                sound = false;
+                scroll = Vector2.zero;
+            }
+        }
+        else if (settings)
+        {
+            if (GUILayout.Button("Sonido", button)) { sound = true; scroll = Vector2.zero; }
+            if (GUILayout.Button("Ajustar teclas", button)) { controls = true; scroll = Vector2.zero; }
             GUILayout.Space(12);
             GUILayout.Label("Sensibilidad del mouse  " + sensitivity.ToString("F2"), body);
             float nextSensitivity = GUILayout.HorizontalSlider(sensitivity, .02f, .4f);
@@ -155,7 +173,7 @@ public class MenuUI : MonoBehaviour
                 CoopGraphics.SetExtraEffects(!CoopGraphics.ExtraEffectsEnabled);
             if (GUILayout.Button(PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF", button))
                 PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
-            GUILayout.Label("En partida, apretá Esc o P para abrir la pausa.", body);
+            GUILayout.Label("En partida, apretá " + QuimeraControls.Display("Pause") + " para abrir la pausa.", body);
             if (GUILayout.Button("Volver", button)) { PlayerPrefs.Save(); settings = false; }
         }
         else if (!lobby)
@@ -165,7 +183,7 @@ public class MenuUI : MonoBehaviour
             if (GUILayout.Button(showHowToPlay ? "Ocultar cómo se juega" : "Cómo se juega", button)) showHowToPlay = !showHowToPlay;
             GUILayout.Space(8);
             GUILayout.Label(objectiveText, body);
-            if (showHowToPlay) GUILayout.Label(hintText + "\n\nEsc o P: pausa | Click: empezar | En la partida: exploracion, sigilo y linterna.", body);
+            if (showHowToPlay) GUILayout.Label(hintText + "\n\n" + QuimeraControls.Display("Pause") + ": pausa | Click: empezar | En la partida: exploración, sigilo y linterna.", body);
             GUILayout.Space(10);
             if (GUILayout.Button("Ajustes", button)) settings = true;
             if (GUILayout.Button("Salir", button)) QuitGame();

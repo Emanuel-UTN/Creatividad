@@ -83,6 +83,7 @@ public class PlayerController : MonoBehaviour
         PlayerInput playerInput = GetComponent<PlayerInput>();
         if (playerInput != null && playerInput.actions != null)
         {
+            QuimeraControls.Apply(playerInput.actions);
             interactAction = playerInput.actions.FindAction("Interact", false);
             pauseAction = playerInput.actions.FindAction("Pause", false);
             rechargeAction = playerInput.actions.FindAction("Recharge", false);
@@ -98,7 +99,7 @@ public class PlayerController : MonoBehaviour
         if (GameController.IsDead)
             return;
 
-        if (pauseAction != null && pauseAction.WasPressedThisFrame())
+        if (!QuimeraControls.Capturing && pauseAction != null && pauseAction.WasPressedThisFrame())
         {
             GameController.gameController.TogglePause();
             return;
