@@ -145,17 +145,8 @@ public class TutorialUI : MonoBehaviour
 
     private string GetSpriteTag(string binding)
     {
-        string key = binding.ToLower();
-
-        if (key == "leftshift" || key == "rightshift") key = "shift";
-        if (key == "leftctrl" || key == "rightctrl") key = "ctrl";
-        if (key.EndsWith("arrow")) key = key.Substring(0, key.Length - 5);
-        if (SpriteMap.spriteMap.TryGetValue(key, out string spriteName))
-        {
-            return $"<sprite name=\"{SpriteMap.Available(spriteName)}\">";
-        }
-
-        return $"[{binding}]";
+        string spriteName = SpriteMap.ForControl(binding);
+        return string.IsNullOrEmpty(spriteName) ? $"[{binding}]" : $"<sprite name=\"{spriteName}\">";
     }
 
     private string GetSpriteTagFromControl(InputControl control)

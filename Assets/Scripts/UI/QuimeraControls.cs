@@ -83,27 +83,29 @@ public static class QuimeraControls
             case "leftCtrl":return "Ctrl izq.";case "rightCtrl":return "Ctrl der.";
             case "leftButton":return "Mouse izq.";case "rightButton":return "Mouse der.";
             case "middleButton":return "Mouse central";case "space":return "Espacio";
-            case "escape":return "Esc";default:return key.ToUpperInvariant();}
-    }
-    static string IconName(string path)
-    {
-        string key=path.Substring(path.IndexOf('/')+1).ToLowerInvariant();
-        if(key=="leftshift"||key=="rightshift")key="shift";
-        if(key=="leftctrl"||key=="rightctrl")key="ctrl";
-        if(key.EndsWith("arrow"))key=key.Substring(0,key.Length-5);
-        return SpriteMap.spriteMap.TryGetValue(key,out var sprite) ? sprite : null;
+            case "escape":return "Esc";case "leftAlt":return "Alt izq.";case "rightAlt":return "Alt der.";
+            case "delete":return "Supr";case "pageUp":return "Re Pág";case "pageDown":return "Av Pág";
+            case "backquote":return "`";case "equals":return "=";case "period":return ".";
+            case "capsLock":return "Bloq Mayús";default:return key.ToUpperInvariant();}
     }
     static void DrawIcon(Rect rect,string path)
     {
         var atlas=TMP_Settings.defaultSpriteAsset;
-        string name=IconName(path);
-        if(!atlas || string.IsNullOrEmpty(name) || !atlas.spriteSheet)return;
-        int index=atlas.GetSpriteIndexFromName(SpriteMap.Available(name));
-        if(index<0 || index>=atlas.spriteCharacterTable.Count)return;
-        var glyph=atlas.spriteCharacterTable[index].glyph;
-        var r=glyph.glyphRect;
-        var tex=atlas.spriteSheet;
-        GUI.DrawTextureWithTexCoords(rect,tex,new Rect((float)r.x/tex.width,(float)r.y/tex.height,(float)r.width/tex.width,(float)r.height/tex.height));
+        string key=path.Substring(path.IndexOf('/')+1);
+        string name=SpriteMap.ForControl(key);
+        if (atlas && !string.IsNullOrEmpty(name) && atlas.spriteSheet)
+        {
+            int index=atlas.GetSpriteIndexFromName(name);
+            if(index>=0 && index<atlas.spriteCharacterTable.Count)
+            {
+                var r=atlas.spriteCharacterTable[index].glyph.glyphRect;
+                var tex=atlas.spriteSheet;
+                GUI.DrawTextureWithTexCoords(rect,tex,new Rect((float)r.x/tex.width,(float)r.y/tex.height,(float)r.width/tex.width,(float)r.height/tex.height));
+                return;
+            }
+        }
+        // Some keys have no matching sprite in the atlas. Keep the key visible.
+        GUI.Box(rect, ShortName(path), new GUIStyle(GUI.skin.box) { alignment=TextAnchor.MiddleCenter, fontSize=10 });
     }
     public static void UpdateCapture()
     {
@@ -122,7 +124,7 @@ public static class QuimeraControls
             foreach(var key in keyboard.allKeys) if(key.wasPressedThisFrame)
             { Assign("<Keyboard>/"+key.name); return; }
         }
-        if(Mouse.current!=null && bindings[waiting].action=="Attack")
+        if(Mouse.current!=null)
         {
             if(Mouse.current.leftButton.wasPressedThisFrame)Assign("<Mouse>/leftButton");
             else if(Mouse.current.rightButton.wasPressedThisFrame)Assign("<Mouse>/rightButton");
@@ -143,7 +145,8 @@ public static class QuimeraControls
     public static void Cancel(){waiting=-1;}
     public static void Draw(GUIStyle button,GUIStyle body)
     {
-        GUILayout.Label("Elegí una acción y presioná la tecla. Esc cancela.",body);
+        GUILayout.Label("Elegí una acción y presioná la tecla o un botón del ratón. Esc cancela.",body);
+        if(!string.IsNullOrEmpty(notice))GUILayout.Label(notice,body);
         for(int i=0;i<bindings.Length;i++)
         {
             var b=bindings[i];
@@ -154,7 +157,6 @@ public static class QuimeraControls
             if(GUILayout.Button(text,button)){waiting=i;armed=false;notice="";}
             GUILayout.EndHorizontal();
         }
-        if(!string.IsNullOrEmpty(notice))GUILayout.Label(notice,body);
         if(GUILayout.Button("Restablecer teclas",button))
         {
             foreach(var b in bindings)PlayerPrefs.DeleteKey("QuimeraKey."+b.id);

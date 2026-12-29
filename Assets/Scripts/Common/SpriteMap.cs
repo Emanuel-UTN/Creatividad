@@ -11,6 +11,30 @@ public static class SpriteMap
         return atlas.GetSpriteIndexFromName(alternate) >= 0 ? alternate : spriteName;
     }
 
+    // Input System uses physical key names such as leftAlt and pageUp.
+    public static string ForControl(string control)
+    {
+        string key = (control ?? "").ToLowerInvariant().Replace(" ", "");
+        switch (key)
+        {
+            case "leftalt": case "rightalt": key = "alt"; break;
+            case "leftshift": case "rightshift": key = "shift"; break;
+            case "leftctrl": case "rightctrl": key = "ctrl"; break;
+            case "leftmeta": case "rightmeta": key = "command"; break;
+            case "pageup": key = "page up"; break;
+            case "pagedown": key = "page down"; break;
+            case "delete": return Available("Del_Key_Light");
+            case "backquote": key = "tilda"; break;
+            case "equals": key = "plus"; break;
+            case "capslock": key = "caps lock"; break;
+            case "numlock": key = "num lock"; break;
+            case "leftbracket": key = "bracketleft"; break;
+            case "rightbracket": key = "bracketright"; break;
+        }
+        if (key.EndsWith("arrow")) key = key.Substring(0, key.Length - 5);
+        return spriteMap.TryGetValue(key, out var sprite) ? Available(sprite) : null;
+    }
+
     // Relación botón -> nombre sprite TMP
     public static readonly Dictionary<string, string> spriteMap = new Dictionary<string, string>()
     {
