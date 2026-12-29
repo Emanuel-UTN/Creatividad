@@ -51,7 +51,7 @@ public class AudioManager : MonoBehaviour
             float y = area.y + row * i;
             float value = i == 0 ? MasterVolume : Mathf.Clamp01(PlayerPrefs.GetFloat(Parameters[i], 1f));
             GUI.Label(new Rect(area.x, y, area.width, 26f), $"{Labels[i]}   {Mathf.RoundToInt(value * 100)}%", label);
-            float next = GUI.HorizontalSlider(new Rect(area.x, y + 33f, area.width, 22f), value, 0f, 1f);
+            float next = PadMenu.Slider(new Rect(area.x, y + 33f, area.width, 22f), value, 0f, 1f);
             if (Mathf.Approximately(value, next)) continue;
             if (i == 0) SetMasterVolume(next);
             else

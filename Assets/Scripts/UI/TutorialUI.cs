@@ -49,7 +49,7 @@ public class TutorialUI : MonoBehaviour
     private void RefreshBinding()
     {
         if (currentActionReference == null || currentActionReference.action == null || !textUI) return;
-        var device = Gamepad.current != null ? DeviceType.Gamepad : DeviceType.Keyboard;
+        var device = PadMenu.UsingPad ? DeviceType.Gamepad : DeviceType.Keyboard;
         textUI.text = $"Utiliza {GetSpriteTagForActionForDevice(currentActionReference, device)} para {currentMessage}";
     }
 
@@ -106,7 +106,7 @@ public class TutorialUI : MonoBehaviour
         currentHideOnInput = hideOnInput;
 
         // Initial sprite based on current device (prefer Gamepad if connected)
-        var deviceType = (UnityEngine.InputSystem.Gamepad.current != null) ? DeviceType.Gamepad : DeviceType.Keyboard;
+        var deviceType = (PadMenu.UsingPad) ? DeviceType.Gamepad : DeviceType.Keyboard;
         string initialSpriteTag = GetSpriteTagForActionForDevice(actionReference, deviceType);
         textUI.text = $"Utiliza {initialSpriteTag} para {message}";
 
@@ -213,7 +213,7 @@ public class TutorialUI : MonoBehaviour
                 {
                     var parts = path.Split('/');
                     if (parts.Length > 1)
-                        return GetSpriteTag(parts[1]);
+                        return GetSpriteTag(string.Join("", parts, 1, parts.Length - 1));
                 }
                 else if (deviceType == DeviceType.Keyboard && (path.Contains("<keyboard>") || path.Contains("<mouse>")))
                 {

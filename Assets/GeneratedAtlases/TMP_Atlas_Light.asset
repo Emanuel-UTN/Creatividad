@@ -2035,7 +2035,8 @@ MonoBehaviour:
     m_ClassDefinitionType: 0
     sprite: {fileID: 8124051566717159, guid: d01b08271fccfeb4dade892397d97726, type: 3}
   spriteInfoList: []
-  fallbackSpriteAssets: []
+  fallbackSpriteAssets:
+  - {fileID: 11400000, guid: be5f9dcbb5c47da479d6d939437c17b7, type: 2}
 --- !u!21 &6164784906932251590
 Material:
   serializedVersion: 8

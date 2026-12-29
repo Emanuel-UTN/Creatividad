@@ -28,7 +28,7 @@ public class PauseMenuController : MonoBehaviour
 
     private bool sound, controls;
     private Vector2 controlsScroll;
-    private void LateUpdate() { if (GameController.IsPaused && controls) QuimeraControls.UpdateCapture(); }
+    private void LateUpdate() { PadMenu.Poll(); if (GameController.IsPaused && controls) QuimeraControls.UpdateCapture(); }
 
     public void TogglePause()
     {
@@ -99,36 +99,38 @@ public class PauseMenuController : MonoBehaviour
         if (controls)
         {
             GUILayout.BeginArea(new Rect(itemX, itemY, itemWidth, 430f));
-            controlsScroll=GUILayout.BeginScrollView(controlsScroll);
+            controlsScroll=GUILayout.BeginScrollView(Event.current.type == EventType.Layout ? PadMenu.Scroll(controlsScroll) : controlsScroll);
             QuimeraControls.Draw(buttonStyle, labelStyle);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
-            if (GUI.Button(new Rect(itemX, itemY + 440f, itemWidth, itemHeight), "Volver a pausa", buttonStyle))
+            if (PadMenu.Button(new Rect(itemX, itemY + 440f, itemWidth, itemHeight), "Volver a pausa", buttonStyle))
             { QuimeraControls.Cancel(); controls=false; }
             GUI.matrix = previousMatrix;
+            PadMenu.DrawPointer();
             return;
         }
         if (sound)
         {
             AudioManager.DrawSoundSliders(new Rect(itemX, itemY, itemWidth, 380f), labelStyle);
-            if (GUI.Button(new Rect(itemX, itemY + 400f, itemWidth, itemHeight), "Volver a pausa", buttonStyle))
+            if (PadMenu.Button(new Rect(itemX, itemY + 400f, itemWidth, itemHeight), "Volver a pausa", buttonStyle))
             {
                 PlayerPrefs.Save();
                 sound = false;
             }
             GUI.matrix = previousMatrix;
+            PadMenu.DrawPointer();
             return;
         }
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth * .49f, itemHeight), "Sonido", buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth * .49f, itemHeight), "Sonido", buttonStyle))
             sound = true;
-        if (GUI.Button(new Rect(itemX + itemWidth * .51f, itemY, itemWidth * .49f, itemHeight), "Teclas", buttonStyle))
+        if (PadMenu.Button(new Rect(itemX + itemWidth * .51f, itemY, itemWidth * .49f, itemHeight), "Teclas", buttonStyle))
             controls = true;
         itemY += 60f;
 
         // --- SLIDER SENSIBILIDAD ---
         GUI.Label(new Rect(itemX, itemY, itemWidth, 24f), $"Sensibilidad: {mouseSensitivity:F2}", labelStyle);
         itemY += 26f;
-        float newSens = GUI.HorizontalSlider(new Rect(itemX, itemY + 8f, itemWidth, 20f), mouseSensitivity, 0.02f, 0.5f);
+        float newSens = PadMenu.Slider(new Rect(itemX, itemY + 8f, itemWidth, 20f), mouseSensitivity, 0.02f, 0.5f);
         if (!Mathf.Approximately(newSens, mouseSensitivity))
         {
             mouseSensitivity = newSens;
@@ -139,35 +141,36 @@ public class PauseMenuController : MonoBehaviour
         itemY += 44f;
 
         // --- BOTONES ---
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), "Continuar", buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth, itemHeight), "Continuar", buttonStyle))
             ResumeGame();
 
         itemY += 56f;
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), "Volver al menu", buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth, itemHeight), "Volver al menu", buttonStyle))
             ReturnToMainMenu();
 
         itemY += 56f;
         string CreativoText = GameController.IsCreativoEnabled ? "Creativo: ON" : "Creativo: OFF";
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), CreativoText, buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth, itemHeight), CreativoText, buttonStyle))
             ToggleCreativo();
 
         itemY += 56f;
         string performanceText = PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF";
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), performanceText, buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth, itemHeight), performanceText, buttonStyle))
             PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
 
         itemY += 56f;
         string atmosphereText = CoopGraphics.AtmosphereEnabled ? "Niebla y polvo: ON" : "Niebla y polvo: OFF";
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), atmosphereText, buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth, itemHeight), atmosphereText, buttonStyle))
             CoopGraphics.SetAtmosphere(!CoopGraphics.AtmosphereEnabled);
 
         itemY += 56f;
         string effectsText = CoopGraphics.ExtraEffectsEnabled ? "Brillo y desenfoque: ON" : "Brillo y desenfoque: OFF";
-        if (GUI.Button(new Rect(itemX, itemY, itemWidth, itemHeight), effectsText, buttonStyle))
+        if (PadMenu.Button(new Rect(itemX, itemY, itemWidth, itemHeight), effectsText, buttonStyle))
             CoopGraphics.SetExtraEffects(!CoopGraphics.ExtraEffectsEnabled);
 
         GUI.Label(new Rect(panelRect.x, panelRect.yMax - 30f, panelRect.width, 24f), QuimeraControls.Display("Pause") + " para pausar o reanudar", infoStyle);
         GUI.matrix = previousMatrix;
+        PadMenu.DrawPointer();
     }
 
     private void PauseGame()

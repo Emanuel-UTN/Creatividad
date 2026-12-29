@@ -37,7 +37,7 @@ public class MenuUI : MonoBehaviour
         if (Coop.Host) CoopTunnel.CheckTimeout();
     }
 #endif
-    private void LateUpdate() { if (settings && controls) QuimeraControls.UpdateCapture(); }
+    private void LateUpdate() { PadMenu.Poll(); if (settings && controls) QuimeraControls.UpdateCapture(); }
     private Vector2 scroll;
     private Texture2D backdrop, panel, normalButton, hoverButton;
     private static Texture2D Solid(Color c) {
@@ -113,7 +113,7 @@ public class MenuUI : MonoBehaviour
         var card = new GUIStyle(GUI.skin.box);
         card.normal.background = panel;
         GUILayout.BeginArea(new Rect(x, (Screen.height-height)/2, width, height), card);
-        scroll = GUILayout.BeginScrollView(scroll);
+        scroll = GUILayout.BeginScrollView(Event.current.type == EventType.Layout ? PadMenu.Scroll(scroll) : scroll);
         var heading = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 25, fontStyle = FontStyle.Bold, wordWrap = true };
         if (menuFont != null) heading.font = menuFont;
         heading.normal.textColor = new Color(.91f,.91f,.83f);
@@ -139,7 +139,7 @@ public class MenuUI : MonoBehaviour
         if (settings && controls)
         {
             QuimeraControls.Draw(button, body);
-            if (GUILayout.Button("Volver a ajustes", button)) { QuimeraControls.Cancel(); controls=false; scroll=Vector2.zero; }
+            if (PadMenu.LayoutButton("Volver a ajustes", button)) { QuimeraControls.Cancel(); controls=false; scroll=Vector2.zero; }
         }
         else if (settings && sound)
         {
@@ -147,7 +147,7 @@ public class MenuUI : MonoBehaviour
             audioArea.x += 16f;
             audioArea.width -= 32f;
             AudioManager.DrawSoundSliders(audioArea, body);
-            if (GUILayout.Button("Volver a ajustes", button))
+            if (PadMenu.LayoutButton("Volver a ajustes", button))
             {
                 PlayerPrefs.Save();
                 sound = false;
@@ -156,37 +156,38 @@ public class MenuUI : MonoBehaviour
         }
         else if (settings)
         {
-            if (GUILayout.Button("Sonido", button)) { sound = true; scroll = Vector2.zero; }
-            if (GUILayout.Button("Ajustar teclas", button)) { controls = true; scroll = Vector2.zero; }
+            if (PadMenu.LayoutButton("Sonido", button)) { sound = true; scroll = Vector2.zero; }
+            if (PadMenu.LayoutButton("Ajustar teclas", button)) { controls = true; scroll = Vector2.zero; }
             GUILayout.Space(12);
             GUILayout.Label("Sensibilidad del mouse  " + sensitivity.ToString("F2"), body);
-            float nextSensitivity = GUILayout.HorizontalSlider(sensitivity, .02f, .4f);
+            float nextSensitivity = PadMenu.LayoutSlider(sensitivity, .02f, .4f);
             if (!Mathf.Approximately(nextSensitivity, sensitivity)) {
                 sensitivity = nextSensitivity; PlayerPrefs.SetFloat("MouseSensitivity", sensitivity);
             }
             GUILayout.Space(12);
-            bool light = GUILayout.Toggle(CoopGraphics.Lightweight, " Gráficos ligeros para equipos con GPU integrada");
+            bool light = CoopGraphics.Lightweight;
+            if (PadMenu.LayoutButton(light ? "Gráficos ligeros: ON" : "Gráficos ligeros: OFF", button)) light = !light;
             if (light != CoopGraphics.Lightweight) CoopGraphics.SetLightweight(light);
-            if (GUILayout.Button(CoopGraphics.AtmosphereEnabled ? "Niebla y polvo: ON" : "Niebla y polvo: OFF", button))
+            if (PadMenu.LayoutButton(CoopGraphics.AtmosphereEnabled ? "Niebla y polvo: ON" : "Niebla y polvo: OFF", button))
                 CoopGraphics.SetAtmosphere(!CoopGraphics.AtmosphereEnabled);
-            if (GUILayout.Button(CoopGraphics.ExtraEffectsEnabled ? "Brillo y desenfoque: ON" : "Brillo y desenfoque: OFF", button))
+            if (PadMenu.LayoutButton(CoopGraphics.ExtraEffectsEnabled ? "Brillo y desenfoque: ON" : "Brillo y desenfoque: OFF", button))
                 CoopGraphics.SetExtraEffects(!CoopGraphics.ExtraEffectsEnabled);
-            if (GUILayout.Button(PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF", button))
+            if (PadMenu.LayoutButton(PerformanceOverlay.IsEnabled ? "Rendimiento: ON" : "Rendimiento: OFF", button))
                 PerformanceOverlay.SetEnabled(!PerformanceOverlay.IsEnabled);
             GUILayout.Label("En partida, apretá " + QuimeraControls.Display("Pause") + " para abrir la pausa.", body);
-            if (GUILayout.Button("Volver", button)) { PlayerPrefs.Save(); settings = false; }
+            if (PadMenu.LayoutButton("Volver", button)) { PlayerPrefs.Save(); settings = false; }
         }
         else if (!lobby)
         {
-            if (GUILayout.Button("Jugar solo", button)) { Coop.Leave(); EnterGame(); }
-            if (GUILayout.Button("Jugar en cooperativo", button)) { lobby = true; scroll = Vector2.zero; }
-            if (GUILayout.Button(showHowToPlay ? "Ocultar cómo se juega" : "Cómo se juega", button)) showHowToPlay = !showHowToPlay;
+            if (PadMenu.LayoutButton("Jugar solo", button)) { Coop.Leave(); EnterGame(); }
+            if (PadMenu.LayoutButton("Jugar en cooperativo", button)) { lobby = true; scroll = Vector2.zero; }
+            if (PadMenu.LayoutButton(showHowToPlay ? "Ocultar cómo se juega" : "Cómo se juega", button)) showHowToPlay = !showHowToPlay;
             GUILayout.Space(8);
             GUILayout.Label(objectiveText, body);
             if (showHowToPlay) GUILayout.Label(hintText + "\n\n" + QuimeraControls.Display("Pause") + ": pausa | Click: empezar | En la partida: exploración, sigilo y linterna.", body);
             GUILayout.Space(10);
-            if (GUILayout.Button("Ajustes", button)) settings = true;
-            if (GUILayout.Button("Salir", button)) QuitGame();
+            if (PadMenu.LayoutButton("Ajustes", button)) settings = true;
+            if (PadMenu.LayoutButton("Salir", button)) QuitGame();
         }
         else
         {
@@ -194,11 +195,11 @@ public class MenuUI : MonoBehaviour
             if (Coop.Checking || (Coop.Connected && (Coop.Host ? !Coop.Listening : Coop.Count == 0)))
             {
                 GUILayout.Label(Coop.Status, body);
-                if (GUILayout.Button("Cancelar", button)) Coop.Leave();
+                if (PadMenu.LayoutButton("Cancelar", button)) Coop.Leave();
             }
             else if (!Coop.Connected)
             {
-                if (GUILayout.Button("Crear sala online", button))
+                if (PadMenu.LayoutButton("Crear sala online", button))
                 {
                     copiedInvite = false;
                     inviteError = "";
@@ -209,10 +210,10 @@ public class MenuUI : MonoBehaviour
 #if !UNITY_WEBGL || UNITY_EDITOR
                 {
                     GUILayout.Space(12);
-                    if (GUILayout.Button(showLink ? "Ocultar red local" : "Red local o IP", button)) showLink = !showLink;
+                    if (PadMenu.LayoutButton(showLink ? "Ocultar red local" : "Red local o IP", button)) showLink = !showLink;
                     if (showLink)
                     {
-                        if (GUILayout.Button("Crear sala local", button))
+                        if (PadMenu.LayoutButton("Crear sala local", button))
                         {
                             scroll = Vector2.zero;
                             copiedAddress = "";
@@ -221,11 +222,11 @@ public class MenuUI : MonoBehaviour
                         if (discovery.Rooms.Count == 0)
                             GUILayout.Label(discovery.Available ? "Buscando salas en tu red…" : "Podés entrar con la IP del anfitrión.", body);
                         foreach (string ip in discovery.Rooms)
-                            if (GUILayout.Button("Entrar   ·   " + ip, button)) Coop.Join(ip);
+                            if (PadMenu.LayoutButton("Entrar   ·   " + ip, button)) Coop.Join(ip);
                         GUILayout.Label("IP del anfitrión", body);
                         address = GUILayout.TextField(address, 64, GUILayout.Height(34));
                         GUI.enabled = !string.IsNullOrWhiteSpace(address);
-                        if (GUILayout.Button("Unirse por IP", button)) Coop.Join(address);
+                        if (PadMenu.LayoutButton("Unirse por IP", button)) Coop.Join(address);
                         GUI.enabled = true;
                     }
                 }
@@ -244,7 +245,7 @@ public class MenuUI : MonoBehaviour
                 {
                     if (!Coop.CanBegin && Coop.Count >= 2) GUILayout.Label("Esperando que todo el equipo vuelva a la sala…", body);
                     GUI.enabled = Coop.CanBegin;
-                    if (GUILayout.Button("Empezar partida", button)) Coop.Begin();
+                    if (PadMenu.LayoutButton("Empezar partida", button)) Coop.Begin();
                     GUI.enabled = true;
                     if (Coop.Online && Coop.Listening)
                     {
@@ -252,7 +253,7 @@ public class MenuUI : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
                         GUILayout.TextField(Coop.Invitation ?? "", GUILayout.Height(34));
 #endif
-                        if (GUILayout.Button(copiedInvite ? "Invitación copiada   ✓" : "Copiar invitación", button))
+                        if (PadMenu.LayoutButton(copiedInvite ? "Invitación copiada   ✓" : "Copiar invitación", button))
                         {
                             GUIUtility.systemCopyBuffer = Coop.Invitation;
                             copiedInvite = true;
@@ -265,7 +266,7 @@ public class MenuUI : MonoBehaviour
                         foreach (string ip in addresses)
                         {
                             string kind = ip.StartsWith("100.") ? "VPN" : "Red local";
-                            if (GUILayout.Button(kind + "   ·   " + ip + (copiedAddress == ip ? "   ✓" : "   Copiar"), button))
+                            if (PadMenu.LayoutButton(kind + "   ·   " + ip + (copiedAddress == ip ? "   ✓" : "   Copiar"), button))
                             {
                                 GUIUtility.systemCopyBuffer = ip;
                                 copiedAddress = ip;
@@ -275,7 +276,7 @@ public class MenuUI : MonoBehaviour
                         if (CoopTunnel.Error != null || !CoopTunnel.Running)
                         {
                             if (CoopTunnel.Error != null) GUILayout.Label(CoopTunnel.Error, body);
-                            if (GUILayout.Button("Generar enlace web (experimental)", body))
+                            if (PadMenu.LayoutButton("Generar enlace web (experimental)", body))
                             {
                                 CoopTunnel.Stop();
                                 CoopTunnel.Start();
@@ -284,33 +285,34 @@ public class MenuUI : MonoBehaviour
                         else if (!string.IsNullOrEmpty(CoopTunnel.Link) && !string.IsNullOrEmpty(CoopTunnel.Key))
                         {
                             GUILayout.Label("Enlace verificado. Compartilo solo con tu equipo.", body);
-                            if (GUILayout.Button("Copiar invitación", button))
+                            if (PadMenu.LayoutButton("Copiar invitación", button))
                                 GUIUtility.systemCopyBuffer = CoopTunnel.Link + "#" + CoopTunnel.Key;
                         }
                         else GUILayout.Label("Verificando enlace · " + CoopTunnel.Remaining + " s", body);
                     }
 #endif
                 }
-                if (GUILayout.Button("Salir de la sala", button)) { Coop.Leave(); }
+                if (PadMenu.LayoutButton("Salir de la sala", button)) { Coop.Leave(); }
             }
             if (!Coop.Checking && (!Coop.Connected || Coop.Count > 0))
                 GUILayout.Label(Coop.Status ?? "", body);
-            if (Coop.UpdateRequired && GUILayout.Button("Actualizar", button))
+            if (Coop.UpdateRequired && PadMenu.LayoutButton("Actualizar", button))
                 Application.OpenURL(Coop.DownloadPage);
-            if (!Coop.Checking && !Coop.Connected && GUILayout.Button("Volver", button)) { Coop.Leave(); lobby = false; scroll = Vector2.zero; copiedAddress = ""; }
+            if (!Coop.Checking && !Coop.Connected && PadMenu.LayoutButton("Volver", button)) { Coop.Leave(); lobby = false; scroll = Vector2.zero; copiedAddress = ""; }
         }
         GUILayout.EndScrollView();
         GUILayout.EndArea();
+        PadMenu.DrawPointer();
     }
     private void DrawInvite(GUIStyle button, GUIStyle body)
     {
         GUILayout.Label("Pegá la invitación que te pasó el anfitrión", body);
         invitation = GUILayout.TextField(invitation, 384, GUILayout.Height(36));
 #if !UNITY_WEBGL || UNITY_EDITOR
-        if (GUILayout.Button("Pegar invitación", body))
+        if (PadMenu.LayoutButton("Pegar invitación", body))
             invitation = (GUIUtility.systemCopyBuffer ?? "").Trim();
 #endif
-        if (GUILayout.Button("Unirse por Internet", button))
+        if (PadMenu.LayoutButton("Unirse por Internet", button))
         {
             inviteError = "";
             var fields = invitation.Trim().Split(new[] { '#', '|', ' ', '\n', '\r', '\t' },

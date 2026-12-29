@@ -14,6 +14,21 @@ public static class QuimeraControls
         { this.id=id; this.label=label; this.action=action; this.part=part; this.fallback=fallback; }
         public string Path => PlayerPrefs.GetString("QuimeraKey."+id, fallback);
     }
+    static readonly Binding[] padBindings = {
+        new Binding("padJump","Saltar","Jump",null,"<Gamepad>/buttonSouth"),
+        new Binding("padSprint","Correr","Sprint",null,"<Gamepad>/leftStickPress"),
+        new Binding("padCrouch","Agacharse","Crouch",null,"<Gamepad>/buttonEast"),
+        new Binding("padInteract","Interactuar / cerrar carta","Interact",null,"<Gamepad>/buttonNorth"),
+        new Binding("padLight","Linterna","Flashlight",null,"<Gamepad>/dpad/up"),
+        new Binding("padFlash","Destello","Attack",null,"<Gamepad>/rightTrigger"),
+        new Binding("padRecharge","Recargar / reanimar","Recharge",null,"<Gamepad>/buttonWest"),
+        new Binding("padPause","Pausar","Pause",null,"<Gamepad>/start"),
+        new Binding("padLeft","Cámara anterior","SpectatorPrevious",null,"<Gamepad>/dpad/left"),
+        new Binding("padRight","Cámara siguiente","SpectatorNext",null,"<Gamepad>/dpad/right")
+    };
+    static bool padCapture;
+    static Binding[] CurrentBindings => PadMenu.UsingPad ? padBindings : bindings;
+    static Binding[] CaptureBindings => padCapture ? padBindings : bindings;
     static readonly Binding[] bindings = {
         new Binding("up","Avanzar","Move","up","<Keyboard>/w"),
         new Binding("down","Retroceder","Move","down","<Keyboard>/s"),
@@ -47,7 +62,13 @@ public static class QuimeraControls
     {
         if (!asset) return;
         active=asset;
-        foreach(var b in bindings)
+        ApplySet(asset, bindings, false);
+        ApplySet(asset, padBindings, true);
+    }
+
+    static void ApplySet(InputActionAsset asset, Binding[] set, bool gamepad)
+    {
+        foreach(var b in set)
         {
             var a=asset.FindAction("Player/"+b.action, false);
             if(a==null)continue;
@@ -56,7 +77,7 @@ public static class QuimeraControls
                 var x=a.bindings[i];
                 if(x.isComposite || (b.part!=null && (!x.isPartOfComposite || x.name!=b.part)) ||
                    (b.part==null && x.isPartOfComposite))continue;
-                if(x.path!=null && (x.path.StartsWith("<Keyboard>/") || x.path.StartsWith("<Mouse>/")))
+                if(x.path!=null && (gamepad ? x.path.StartsWith("<Gamepad>/") : x.path.StartsWith("<Keyboard>/") || x.path.StartsWith("<Mouse>/")))
                 { a.ApplyBindingOverride(i, b.Path); break; }
             }
         }
@@ -68,31 +89,51 @@ public static class QuimeraControls
     }
     public static string Display(string action)
     {
-        foreach(var b in bindings) if(b.action==action && b.part==null) return ShortName(b.Path);
+        foreach(var b in CurrentBindings) if(b.action==action && b.part==null) return ShortName(b.Path);
         return action;
     }
     public static string SpriteTag(string action)
     {
-        foreach(var b in bindings) if(b.action==action && b.part==null)
+        foreach(var b in CurrentBindings) if(b.action==action && b.part==null)
         {
-            string name=SpriteMap.ForControl(b.Path.Substring(b.Path.IndexOf('/')+1));
+            string name=SpriteMap.ForControl(ControlName(b.Path));
             return string.IsNullOrEmpty(name) ? "["+ShortName(b.Path)+"]" : "<sprite name=\""+name+"\">";
         }
         return "["+action+"]";
     }
     public static bool Pressed(string action, bool held=false)
     {
-        foreach(var b in bindings) if(b.action==action && b.part==null)
+        return PressedIn(bindings, action, held) || PressedIn(padBindings, action, held);
+    }
+
+    static bool PressedIn(Binding[] set, string action, bool held)
+    {
+        foreach(var binding in set)
         {
-            var control=InputSystem.FindControl(b.Path) as ButtonControl;
+            if(binding.action!=action || binding.part!=null)continue;
+            var control=InputSystem.FindControl(binding.Path) as ButtonControl;
             return control!=null && (held ? control.isPressed : control.wasPressedThisFrame);
         }
         return false;
     }
+
+    static string ControlName(string path)
+    {
+        string part=path.Substring(path.IndexOf('/')+1);
+        return part.Replace("dpad/", "dpad");
+    }
+
     static string ShortName(string path)
     {
-        string key=path.Substring(path.IndexOf('/')+1);
-        switch(key){case "leftShift":return "Shift izq.";case "rightShift":return "Shift der.";
+        string key=ControlName(path);
+        switch(key){case "buttonSouth":return "A";case "buttonEast":return "B";
+            case "buttonWest":return "X";case "buttonNorth":return "Y";case "start":return "Menú";
+            case "leftStickPress":return "L3";case "rightStickPress":return "R3";
+            case "leftShoulder":return "LB";case "rightShoulder":return "RB";
+            case "leftTrigger":return "LT";case "rightTrigger":return "RT";
+            case "dpadup":return "Cruceta ↑";case "dpaddown":return "Cruceta ↓";
+            case "dpadleft":return "Cruceta ←";case "dpadright":return "Cruceta →";
+            case "leftShift":return "Shift izq.";case "rightShift":return "Shift der.";
             case "leftCtrl":return "Ctrl izq.";case "rightCtrl":return "Ctrl der.";
             case "leftButton":return "Mouse izq.";case "rightButton":return "Mouse der.";
             case "middleButton":return "Mouse central";case "space":return "Espacio";
@@ -108,8 +149,11 @@ public static class QuimeraControls
     static void DrawIcon(Rect rect,string path)
     {
         var atlas=TMP_Settings.defaultSpriteAsset;
-        string key=path.Substring(path.IndexOf('/')+1);
+        string key=ControlName(path);
         string name=SpriteMap.ForControl(key);
+        if (atlas && name != null && atlas.GetSpriteIndexFromName(name) < 0)
+            foreach (var fallback in atlas.fallbackSpriteAssets)
+                if (fallback && fallback.GetSpriteIndexFromName(name) >= 0) { atlas = fallback; break; }
         if (atlas && !string.IsNullOrEmpty(name) && atlas.spriteSheet)
         {
             int index=atlas.GetSpriteIndexFromName(name);
@@ -127,6 +171,25 @@ public static class QuimeraControls
     public static void UpdateCapture()
     {
         if(waiting<0)return;
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        { waiting=-1; notice="Cambio cancelado"; return; }
+        if (padCapture)
+        {
+            var pad = Gamepad.current;
+            if (pad == null) { Cancel(); return; }
+            bool held = false;
+            foreach (var control in pad.allControls)
+            {
+                if (!(control is ButtonControl button) || (button.parent != pad && button.parent != pad.dpad)) continue;
+                if (button == pad.dpad) continue;
+                held |= button.isPressed;
+                if (!armed || !button.wasPressedThisFrame) continue;
+                Assign("<Gamepad>/" + (button.parent == pad.dpad ? "dpad/" : "") + button.name);
+                return;
+            }
+            if (!held) armed = true;
+            return;
+        }
         var keyboard=Keyboard.current;
         if(!armed)
         {
@@ -157,12 +220,12 @@ public static class QuimeraControls
     }
     static void Assign(string path)
     {
-        var selected=bindings[waiting];
-        foreach(var other in bindings) if(other!=selected && string.Equals(other.Path,path,StringComparison.OrdinalIgnoreCase))
+        var selected=CaptureBindings[waiting];
+        foreach(var other in CaptureBindings) if(other!=selected && string.Equals(other.Path,path,StringComparison.OrdinalIgnoreCase))
         { notice="Esa tecla ya está en uso por: " + other.label + "."; noticeRow=waiting; waiting=-1; return; }
         // The Input System also has secondary keyboard bindings, such as arrow keys.
         if (active)
-            foreach(var other in bindings)
+            foreach(var other in CaptureBindings)
             {
                 if(other==selected)continue;
                 var action=active.FindAction("Player/"+other.action,false);
@@ -183,22 +246,26 @@ public static class QuimeraControls
     public static void Cancel(){waiting=-1;}
     public static void Draw(GUIStyle button,GUIStyle body)
     {
-        GUILayout.Label("Elegí una acción y presioná la tecla o un botón del ratón. Esc cancela.",body);
+        var visible = Capturing ? CaptureBindings : CurrentBindings;
+        bool showPad = visible == padBindings;
+        GUILayout.Label(showPad ? "Mando · Stick izquierdo para navegar, A para elegir, stick derecho para desplazar. Esc cancela la captura."
+            : "Teclado y ratón · Elegí una acción y presioná la tecla. Esc cancela.", body);
+        if (showPad) GUILayout.Label("Moverse con el stick izquierdo y mirar con el stick derecho.", body);
         if(!string.IsNullOrEmpty(notice))GUILayout.Label(notice,body);
-        for(int i=0;i<bindings.Length;i++)
+        for(int i=0;i<visible.Length;i++)
         {
-            var b=bindings[i];
+            var b=visible[i];
             GUILayout.BeginHorizontal();
             var icon=GUILayoutUtility.GetRect(38,38,GUILayout.Width(38),GUILayout.Height(38));
             if(Event.current.type==EventType.Repaint)DrawIcon(icon,b.Path);
             string text=b.label+"   ·   "+(waiting==i?"Presioná una tecla…":ShortName(b.Path));
-            if(GUILayout.Button(text,button)){waiting=i;armed=false;notice="";noticeRow=-1;}
+            if(PadMenu.LayoutButton(text,button)){waiting=i;padCapture=showPad;armed=false;notice="";noticeRow=-1;}
             GUILayout.EndHorizontal();
             if(noticeRow==i && !string.IsNullOrEmpty(notice)) GUILayout.Label(notice,body);
         }
-        if(GUILayout.Button("Restablecer teclas",button))
+        if(PadMenu.LayoutButton("Restablecer teclas",button))
         {
-            foreach(var b in bindings)PlayerPrefs.DeleteKey("QuimeraKey."+b.id);
+            foreach(var b in visible)PlayerPrefs.DeleteKey("QuimeraKey."+b.id);
             PlayerPrefs.Save();if(active)Apply(active);waiting=-1;noticeRow=-1;notice="Teclas restablecidas"; BindingsChanged?.Invoke();
         }
     }

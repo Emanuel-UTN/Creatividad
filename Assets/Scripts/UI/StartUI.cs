@@ -45,6 +45,8 @@ public class StartUI : MonoBehaviour
     private void Update()
     {
         if (!Showing) return;
+        PadMenu.Poll();
+        RefreshCloseLabel();
         if (Time.unscaledTime >= closeAt || QuimeraControls.Pressed("Interact"))
             CloseSign();
     }

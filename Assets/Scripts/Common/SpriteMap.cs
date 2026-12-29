@@ -17,6 +17,8 @@ public static class SpriteMap
         string key = (control ?? "").ToLowerInvariant().Replace(" ", "");
         switch (key)
         {
+            case "start": key = "menu"; break;
+            case "select": key = "view"; break;
             case "leftalt": case "rightalt": key = "alt"; break;
             case "leftshift": case "rightshift": key = "shift"; break;
             case "leftctrl": case "rightctrl": key = "ctrl"; break;

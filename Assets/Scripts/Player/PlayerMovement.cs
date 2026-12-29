@@ -129,11 +129,15 @@ public class PlayerMovement : MonoBehaviour
             Cursor.visible = false;
         }
 
+        PadMenu.Poll();
         float dt = Time.deltaTime;
         Vector2 look = lookAction != null ? lookAction.ReadValue<Vector2>() : Vector2.zero;
         
-        float targetMouseX = look.x * lookSensitivity;
-        float targetMouseY = look.y * lookSensitivity;
+        // Stick values describe a direction, while mouse values are per-frame deltas.
+        bool stickLook = lookAction?.activeControl?.device is Gamepad;
+        float lookScale = stickLook ? 180f * Time.deltaTime : lookSensitivity;
+        float targetMouseX = look.x * lookScale;
+        float targetMouseY = look.y * lookScale;
 
         // WebGL/Browser Pointer Lock delta spike mitigation during lag spikes:
         // Clamping the maximum rotation per frame prevents the camera from snapping wildly.

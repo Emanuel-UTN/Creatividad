@@ -537,15 +537,17 @@ public sealed partial class Coop : MonoBehaviour
         var style=hudStyle ?? (hudStyle=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter,fontSize=16});
         style.normal.textColor=Color.white;
         if(end!=""){
+            PadMenu.Poll();
             GUI.Box(new Rect(x-190,Screen.height/2-70,380,130),end+"\n\n",style);
             if(end=="¡Escaparon juntos!")
                 GUI.Label(new Rect(x-180,Screen.height/2-34,360,25),"En la pared: NTVG estuvo acá",new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=13});
-            if(GUI.Button(new Rect(x-105,Screen.height/2+5,210,40),returnable?"Volver a la sala":"Volver al menú")){
+            if(PadMenu.Button(new Rect(x-105,Screen.height/2+5,210,40),returnable?"Volver a la sala":"Volver al menú")){
                 if(returnable){
                     if(Host)ReturnTeamToLobby();
                     else {Send(new Packet{op="lobby-request"}); Status="Volviendo a la sala…";}
                 }else {Leave();GameController.ResetRuntimeState();SceneManager.LoadScene("Menu Scene");}
             }
+            PadMenu.DrawPointer();
             if(returnable && !Host && Status=="Volviendo a la sala…")
                 GUI.Label(new Rect(x-160,Screen.height/2+50,320,25),Status,new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter});
             return;
