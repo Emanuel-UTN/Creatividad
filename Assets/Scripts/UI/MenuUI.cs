@@ -72,6 +72,7 @@ public class MenuUI : MonoBehaviour
 #endif
         preload = SceneManager.LoadSceneAsync(gameSceneName);
         if (preload != null) preload.allowSceneActivation = false;
+        lobby = Coop.Connected;
         sensitivity = PlayerPrefs.GetFloat("MouseSensitivity", .1f);
         backdrop = Resources.Load<Texture2D>("MenuBackground");
         panel = Solid(new Color(.025f,.045f,.052f,.94f));
@@ -223,7 +224,8 @@ public class MenuUI : MonoBehaviour
                 }
                 if (Coop.Host)
                 {
-                    GUI.enabled = Coop.Listening && Coop.Count >= 2;
+                    if (!Coop.CanBegin && Coop.Count >= 2) GUILayout.Label("Esperando que todo el equipo vuelva a la sala…", body);
+                    GUI.enabled = Coop.CanBegin;
                     if (GUILayout.Button("Empezar partida", button)) Coop.Begin();
                     GUI.enabled = true;
                     if (Coop.Online && Coop.Listening)

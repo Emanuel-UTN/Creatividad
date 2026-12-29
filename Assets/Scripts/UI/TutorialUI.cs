@@ -29,9 +29,10 @@ public class TutorialUI : MonoBehaviour
         canvasGroup.alpha = 0f;
         canvasGroup.interactable = false;
 
-        // Schedules a subtle gameplay atmospheric reminder
-        _scheduledMessageTime = UnityEngine.Random.Range(300f, 600f);
-        _isMessageScheduled = UnityEngine.Random.value < 0.5f;
+        // Local cosmetic event: independent of the shared maze random seed.
+        var easterEggRandom = new System.Random();
+        _scheduledMessageTime = 90f + (float)easterEggRandom.NextDouble() * 90f;
+        _isMessageScheduled = easterEggRandom.NextDouble() < 0.3;
     }
 
     void Awake()
@@ -46,37 +47,25 @@ public class TutorialUI : MonoBehaviour
 
     private void Update()
     {
-        if (GameController.gameController != null && !GameController.IsPaused)
+        if (GameController.gameController != null && !GameController.IsPaused && !Coop.Frozen)
         {
             if (!_scheduledMessageTriggered && _isMessageScheduled)
             {
                 _scheduledMessageTimer += Time.deltaTime;
-                if (_scheduledMessageTimer >= _scheduledMessageTime)
+                if (_scheduledMessageTimer >= _scheduledMessageTime && canvasGroup.alpha <= 0.01f)
                 {
                     _scheduledMessageTriggered = true;
-                    byte[] rawMessage = new byte[] {
-                        69, 115, 101, 32, 109, 97, 108, 100, 105, 116, 111, 32,
-                        109, 111, 109, 101, 110, 116, 111, 32, 100, 101, 32,
-                        109, 105, 114, 97, 114, 32, 112, 97, 114, 97, 32, 117,
-                        110, 32, 99, 111, 115, 116, 97, 100, 111
-                    };
-                    ShowPlainMessage(System.Text.Encoding.UTF8.GetString(rawMessage), 1.5f);
+                    ShowPlainMessage("En la pared hay un reloj detenido a las nueve. Debajo alguien escribió: «No esperes hasta las diez».", 4f);
                 }
             }
 
-            float elapsed = Time.timeSinceLevelLoad;
 
             if (!_triggeredMsgGustar && PlayerController.playerController != null && PlayerController.playerController.IsHidden)
             {
                 if (PlayerController.playerController.FlashlightBatteryNormalized > 0.001f && PlayerController.playerController.FlashlightBatteryNormalized <= 0.3f)
                 {
                     _triggeredMsgGustar = true;
-                    byte[] rawGustar = new byte[] {
-                        103, 117, 115, 116, 97, 114, 63, 32, 78, 111,
-                        44, 32, 110, 111, 32, 109, 101, 32, 118, 97,
-                        32, 97, 32, 103, 117, 115, 116, 97, 114
-                    };
-                    ShowPlainMessage(System.Text.Encoding.UTF8.GetString(rawGustar), 1.5f);
+                    ShowPlainMessage("NTVG: entre pasillos, siempre queda una salida.", 4f);
                 }
             }
         }

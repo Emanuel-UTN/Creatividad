@@ -14,6 +14,7 @@ public sealed partial class Coop : MonoBehaviour
     public static bool Host {get; private set;}
     public static int Id {get; private set;}
     public static int Count => Connected ? self.members.Count : 0;
+    public static bool CanBegin => Connected && Host && Listening && Count>=2 && Count<=4 && self.members.Values.All(m=>m.loaded);
     public static string Status {get; private set;}="";
     public static bool Active {get; private set;}
     public static bool Frozen => Active && (!self.ready || self.end!="" || self.members[Id].hp<=0);
@@ -27,7 +28,7 @@ public sealed partial class Coop : MonoBehaviour
     }
     class Member {
         public int hp=100;
-        public bool exited,hidden,loaded;
+        public bool exited,hidden,loaded=true;
         public CoopAvatar avatar;
         public Transform body;
     }
@@ -40,7 +41,7 @@ public sealed partial class Coop : MonoBehaviour
         return targets;
     }
     string end="";
-    bool ready;
+    bool ready,returnable,returningLobby;
     float nextSend,nextPing,progress;
     int assisting=-1;
     Vector3 enemyPos;
@@ -59,7 +60,12 @@ public sealed partial class Coop : MonoBehaviour
         SceneManager.sceneLoaded+=self.Loaded;
     }
     void Loaded(Scene s,LoadSceneMode mode){
-        if(s.name=="Menu Scene" && Active) Leave();
+        if(s.name!="Menu Scene")return;
+        if(returningLobby && Connected){
+            returningLobby=false;
+            if(members.TryGetValue(Id,out var me))me.loaded=true;
+            if(!Host)Send(new Packet{op="lobby-loaded"});
+        }else if(Active) Leave();
     }
     void OnDestroy(){
         SceneManager.sceneLoaded-=Loaded;
@@ -144,7 +150,7 @@ public sealed partial class Coop : MonoBehaviour
         self.checkingVersion=false;
         self.StopSpectating();
         self.members.Clear();
-        self.end=""; self.ready=false; self.enemySeen=false;
+        self.end=""; self.ready=false; self.returnable=false; self.returningLobby=false; self.enemySeen=false;
         self.assisting=-1;self.progress=0;
         Invitation=onlineDomain=null; Online=false; self.nextHeartbeat=0;
         Active=Host=Listening=false; Id=0; Status="";
@@ -163,14 +169,14 @@ public sealed partial class Coop : MonoBehaviour
             Send(new Packet{op="room",id=i,n=members.Keys.Sum(k=>1<<k)},i);
     }
     public static void Begin(){
-        if(!Host || !Listening || Active || Count<2 || Count>4)return;
+        if(!CanBegin || Active)return;
         var p=new Packet{op="start",n=Guid.NewGuid().GetHashCode()};
-        self.wire.LockRoom();
         self.Send(p); self.StartRound(p.n);
     }
     void StartRound(int seed){
         generation++;
         loadDeadline=Time.realtimeSinceStartup+90f;
+        foreach(var member in members.Values)member.loaded=false;
         Active=true; MazeGenerator.CoopSeed=seed;
         GameController.ResetRuntimeState();
         MenuUI.EnterGame();
@@ -245,12 +251,34 @@ public sealed partial class Coop : MonoBehaviour
             game.enemy.GetComponentInChildren<EnemyBehaviour>()?.OnCoopKnockdown(members[i].body);
         if(i==Id && local)local.GetComponent<PlayerHealth>().SyncHealth(hp);
     }
-    void Finish(string text){
+    void Finish(string text,bool canReturn=false){
         if(end!="")return;
-        end=text;
+        end=text; returnable=canReturn;
         StopSpectating();
-        if(Host)Send(new Packet{op="end",data=text});
+        if(Host)Send(new Packet{op="end",data=text,n=canReturn?1:0});
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+    }
+    void ReturnTeamToLobby(){
+        if(!Host || !Active || !returnable || end=="")return;
+        Send(new Packet{op="lobby"});
+        ResetForLobby();
+    }
+    void ResetForLobby(){
+        StopSpectating();
+        Active=false; ready=false; returnable=false; returningLobby=true;
+        end=""; enemySeen=false; assisting=-1; progress=0;
+        joinDeadline=loadDeadline=nextSend=0;
+        foreach(var member in members.Values){
+            member.hp=100; member.exited=false; member.hidden=false; member.loaded=false;
+            member.avatar=null; member.body=null;
+        }
+        game=null; local=null; lamp=null;
+        MazeGenerator.CoopSeed=null;
+        EnemyController.CoopTargets=null; EnemyController.CoopHit=null;
+        CoopPuzzle.ResetSession();
+        GameController.ResetRuntimeState();
+        Status="En la sala · esperando al equipo";
+        SceneManager.LoadScene("Menu Scene");
     }
     void Receive(int peer,string raw){
         if(wire==null)return;
@@ -266,8 +294,10 @@ public sealed partial class Coop : MonoBehaviour
         }
         if(Host && raw=="@listening"){Listening=true;Status="";return;}
         if(raw.StartsWith("@error") || (!Host && raw=="@close")){
-            if(Active)Finish("Se perdió la conexión con el anfitrión");
-            else{
+            if(Active){
+                if(end!=""){end="Se perdió la conexión con el anfitrión";returnable=false;}
+                else Finish("Se perdió la conexión con el anfitrión");
+            }else{
                 bool failedHost=Host, failedOnline=Online;
                 Leave();
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -313,7 +343,16 @@ public sealed partial class Coop : MonoBehaviour
             }else if(p.op=="start" && members.ContainsKey(Id)) StartRound(p.n);
             return;
         }
-        if(!Active || end!="")return;
+        if(Host && !Active && p.op=="lobby-loaded"){
+            if(members.TryGetValue(peer,out var arrived))arrived.loaded=true;
+            return;
+        }
+        if(Active && end!=""){
+            if(Host && p.op=="lobby-request" && members.ContainsKey(peer))ReturnTeamToLobby();
+            else if(!Host && peer==0 && p.op=="lobby" && returnable)ResetForLobby();
+            return;
+        }
+        if(!Active)return;
         if(Host)p.id=peer;
         if(!members.TryGetValue(p.id,out var m))return;
         if(Host){
@@ -338,7 +377,7 @@ public sealed partial class Coop : MonoBehaviour
             case "hp": Health(p.id,p.n);break;
             case "exit": ApplyExit(p);break;
             case "event": CoopPuzzle.Receive(p.data);break;
-            case "end": Finish(p.data);break;
+            case "end": Finish(p.data,p.n==1);break;
             case "pose":
                 if(p.id==Id || !m.avatar || !(p.pos.sqrMagnitude<1e9f))return;
                 m.hidden=p.hidden;
@@ -411,8 +450,8 @@ public sealed partial class Coop : MonoBehaviour
                 if(member.hp>0)down=false;
                 if(!member.exited || member.hp<=0)escaped=false;
             }
-            if(down)Finish("Todo el equipo cayó");
-            else if(escaped)Finish("¡Escaparon juntos!");
+            if(down)Finish("Todo el equipo cayó",true);
+            else if(escaped)Finish("¡Escaparon juntos!",true);
         }
         int target=-1;
         if(me.hp>0 && !GameController.IsPaused)
@@ -431,9 +470,16 @@ public sealed partial class Coop : MonoBehaviour
         var style=new GUIStyle(GUI.skin.box){alignment=TextAnchor.MiddleCenter,fontSize=16};
         if(end!=""){
             GUI.Box(new Rect(x-190,Screen.height/2-70,380,130),end+"\n\n",style);
-            if(GUI.Button(new Rect(x-105,Screen.height/2+5,210,40),"Volver al menú")){
-                Leave();GameController.ResetRuntimeState();SceneManager.LoadScene("Menu Scene");
+            if(end=="¡Escaparon juntos!")
+                GUI.Label(new Rect(x-180,Screen.height/2-34,360,25),"En la pared: NTVG estuvo acá",new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=13});
+            if(GUI.Button(new Rect(x-105,Screen.height/2+5,210,40),returnable?"Volver a la sala":"Volver al menú")){
+                if(returnable){
+                    if(Host)ReturnTeamToLobby();
+                    else {Send(new Packet{op="lobby-request"}); Status="Volviendo a la sala…";}
+                }else {Leave();GameController.ResetRuntimeState();SceneManager.LoadScene("Menu Scene");}
             }
+            if(returnable && !Host && Status=="Volviendo a la sala…")
+                GUI.Label(new Rect(x-160,Screen.height/2+50,320,25),Status,new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter});
             return;
         }
         string msg=!ready?"Esperando al equipo…":Frozen?SpectatorHint():
