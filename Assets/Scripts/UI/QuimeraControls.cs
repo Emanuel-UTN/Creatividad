@@ -181,7 +181,6 @@ public static class QuimeraControls
             foreach (var control in pad.allControls)
             {
                 if (!(control is ButtonControl button) || (button.parent != pad && button.parent != pad.dpad)) continue;
-                if (button == pad.dpad) continue;
                 held |= button.isPressed;
                 if (!armed || !button.wasPressedThisFrame) continue;
                 Assign("<Gamepad>/" + (button.parent == pad.dpad ? "dpad/" : "") + button.name);
