@@ -558,18 +558,33 @@ public sealed partial class Coop : MonoBehaviour
         style.normal.textColor=Color.white;
         if(end!=""){
             PadMenu.Poll();
-            GUI.Box(new Rect(x-190,Screen.height/2-70,380,130),end+"\n\n",style);
-            if(end=="¡Escaparon juntos!")
-                GUI.Label(new Rect(x-180,Screen.height/2-34,360,25),"En la pared: NTVG estuvo acá",new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=13});
-            if(PadMenu.Button(new Rect(x-105,Screen.height/2+5,210,40),returnable?"Volver a la sala":"Volver al menú")){
+            bool won=end=="¡Escaparon juntos!";
+            bool waiting=returnable && !Host && Status=="Volviendo a la sala…";
+            float width=Mathf.Clamp(Screen.width-32f,100f,440f);
+            float inner=width-24f;
+            var title=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=18,wordWrap=true};
+            var note=new GUIStyle(title){fontSize=13};
+            float titleHeight=Mathf.Max(30f,title.CalcHeight(new GUIContent(end),inner));
+            const string graffiti="En la pared: NTVG estuvo acá";
+            float noteHeight=won?note.CalcHeight(new GUIContent(graffiti),inner)+6f:0f;
+            float statusHeight=waiting?note.CalcHeight(new GUIContent(Status),inner)+8f:0f;
+            float height=16f+titleHeight+noteHeight+16f+40f+statusHeight+16f;
+            float top=(Screen.height-height)*.5f;
+            GUI.Box(new Rect(x-width*.5f,top,width,height),GUIContent.none,style);
+            float y=top+16f;
+            GUI.Label(new Rect(x-inner*.5f,y,inner,titleHeight),end,title);
+            y+=titleHeight;
+            if(won)GUI.Label(new Rect(x-inner*.5f,y+6f,inner,noteHeight-6f),graffiti,note);
+            y+=noteHeight+16f;
+            float buttonWidth=Mathf.Min(inner,210f);
+            if(PadMenu.Button(new Rect(x-buttonWidth*.5f,y,buttonWidth,40f),returnable?"Volver a la sala":"Volver al menú")){
                 if(returnable){
                     if(Host)ReturnTeamToLobby();
                     else {Send(new Packet{op="lobby-request"}); Status="Volviendo a la sala…";}
                 }else {Leave();GameController.ResetRuntimeState();SceneManager.LoadScene("Menu Scene");}
             }
             PadMenu.DrawPointer();
-            if(returnable && !Host && Status=="Volviendo a la sala…")
-                GUI.Label(new Rect(x-160,Screen.height/2+50,320,25),Status,new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter});
+            if(waiting)GUI.Label(new Rect(x-inner*.5f,y+48f,inner,statusHeight-8f),Status,note);
             return;
         }
         int exits=0,down=0;
