@@ -203,7 +203,9 @@ public sealed class CoopWire : IDisposable
     public void Poll(Action<int, string> receiver)
     {
         KeyValuePair<int, string> item;
-        while (events.TryDequeue(out item)) { Interlocked.Decrement(ref queued); receiver(item.Key, item.Value); }
+        // Preserve message order while spreading bursts across frames.
+        for (int processed = 0; processed < 64 && events.TryDequeue(out item); processed++)
+        { Interlocked.Decrement(ref queued); receiver(item.Key, item.Value); }
     }
 
     public void Send(int peer, string payload)
@@ -272,7 +274,7 @@ public sealed class CoopWire : IDisposable {
  public void KeepAlive() { QSend("ping"); }
  public void Listen(int port) {}
  public void Connect(string value,int port) { var parts=value.Split(new[]{'|'},2); if(parts.Length!=2) return; QConnect(parts[0].Trim().TrimEnd('/')+"/play",parts[1].Trim()); }
- public void Poll(Action<int,string> receiver) { IntPtr p; while((p=QPoll())!=IntPtr.Zero) { string s=Marshal.PtrToStringUTF8(p); Marshal.FreeHGlobal(p); if(hosting && s.Length>2 && s[1]=='|' && s[0]>='1' && s[0]<='3')
+ public void Poll(Action<int,string> receiver) { IntPtr p; for(int processed=0;processed<64 && (p=QPoll())!=IntPtr.Zero;processed++) { string s=Marshal.PtrToStringUTF8(p); Marshal.FreeHGlobal(p); if(hosting && s.Length>2 && s[1]=='|' && s[0]>='1' && s[0]<='3')
      receiver(s[0]-'0',s.Substring(2));
  else receiver(0,hosting && s=="@close" ? "@error" : s); } }
  public void Send(int peer,string message) { QSend(hosting ? peer+"|"+message : message); }

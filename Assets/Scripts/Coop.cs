@@ -54,6 +54,8 @@ public sealed partial class Coop : MonoBehaviour
     bool enemySeen;
     GameController game;
     PlayerController local;
+    AudioManager coopAudio;
+    EnemyBehaviour coopEnemy;
     Light lamp;
     PlayerFlashlightController flashlightController;
     readonly Packet outgoing=new Packet{op="pose"}, incoming=new Packet{op="pose"};
@@ -116,9 +118,9 @@ public sealed partial class Coop : MonoBehaviour
         bool boost=flashlightController && flashlightController.IsBoosting;
         int chase=0;
         if(Host){
-            var target=game.enemy.GetComponentInChildren<EnemyBehaviour>()?.ChaseTarget;
+            var target=coopEnemy ? coopEnemy.ChaseTarget : null;
             if(target)foreach(var member in members)if(member.Value.body==target && member.Value.hp>0){chase=member.Key+1;break;}
-            game.GetComponentInChildren<AudioManager>()?.SetCoopChase(chase==Id+1);
+            coopAudio?.SetCoopChase(chase==Id+1);
         }
         var enemy=Host?game.enemy.transform.position:Vector3.zero;
         float rotation=Host?game.enemy.transform.eulerAngles.y:0;
@@ -266,6 +268,8 @@ public sealed partial class Coop : MonoBehaviour
     public static void Spawn(GameController g){
         if(!Active)return;
         self.game=g;
+        self.coopAudio=g.GetComponentInChildren<AudioManager>();
+        self.coopEnemy=g.enemy.GetComponentInChildren<EnemyBehaviour>();
         self.local=g.player.GetComponent<PlayerController>();
         self.flashlightController=g.player.GetComponent<PlayerFlashlightController>();
         self.lamp=self.flashlightController?.flashlight;
@@ -472,7 +476,7 @@ public sealed partial class Coop : MonoBehaviour
                 p.pitch = p.pitch >= -90f && p.pitch <= 90f ? p.pitch : 0f;
                 m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch,p.boost);
                 if(Host && members.Count>2)SendPose((packed[0]&3)==peer ? raw : EncodePose(p),peer);
-                if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;game.GetComponentInChildren<AudioManager>()?.SetCoopChase(p.chase==Id+1);}
+                if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;coopAudio?.SetCoopChase(p.chase==Id+1);}
                 break;
         }
     }
@@ -518,6 +522,7 @@ public sealed partial class Coop : MonoBehaviour
         if(!game.enemy){
             Debug.LogWarning($"Coop: recuperando Cuidador en {enemyPos}, anfitrión={Host}");
             game.SpawnEnemy(enemyPos);
+            coopEnemy=game.enemy.GetComponentInChildren<EnemyBehaviour>();
         }
         if(!game.enemy.activeSelf)game.enemy.SetActive(true);
         if(Host){
