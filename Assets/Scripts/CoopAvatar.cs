@@ -7,7 +7,7 @@ public sealed class CoopAvatar : MonoBehaviour
     Light beam;
     Vector3 target;
     float targetYaw, targetPitch, stride, beamBaseIntensity, beamBoostMultiplier = 1f;
-    bool down, hidden, receivedPose;
+    bool down, hidden, receivedPose, receivedVisibility;
     Renderer[] renderers;
     Material suit, dark, visor, glow;
 
@@ -121,6 +121,11 @@ public sealed class CoopAvatar : MonoBehaviour
         targetYaw = yaw;
         targetPitch = pitch;
         this.down = down;
+        if (!receivedVisibility || this.hidden != hidden)
+        {
+            foreach (Renderer r in renderers) if (r != null) r.enabled = !hidden;
+            receivedVisibility = true;
+        }
         this.hidden = hidden;
         lamp.SetActive(lightOn && !down && !hidden);
         if (beam != null)
@@ -147,7 +152,6 @@ public sealed class CoopAvatar : MonoBehaviour
         rightLeg.localRotation = Quaternion.Euler(swing, 0, 0);
         figure.localRotation = Quaternion.Slerp(figure.localRotation, Quaternion.Euler(down ? 80f : 0f, 0, 0), blend);
         figure.localPosition = Vector3.Lerp(figure.localPosition, down ? new Vector3(0, -0.8f, 0) : new Vector3(0, -1f, 0), blend);
-        foreach (Renderer r in renderers) if (r != null) r.enabled = !hidden;
     }
 
     void OnDestroy()
