@@ -151,7 +151,7 @@ public class GameController : MonoBehaviour
 
     public void SetChaseMusic(bool isChasing)
     {
-        if (audioManager == null)
+        if (audioManager == null || Coop.Active)
             return;
         
         if (isChasing)

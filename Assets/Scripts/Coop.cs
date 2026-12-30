@@ -24,6 +24,7 @@ public sealed partial class Coop : MonoBehaviour
         public Vector3 pos,enemy;
         public float yaw,rotation,radius;
         public bool lamp,hidden,boost;
+        public int chase;
         public float pitch;
     }
     class Member {
@@ -78,7 +79,7 @@ public sealed partial class Coop : MonoBehaviour
     float ReadAngle(int i)=>unchecked((short)(packed[i]|packed[i+1]<<8))*.01f;
     void PutAngle(int i,float angle)=>Put(i,Mathf.RoundToInt(Mathf.DeltaAngle(0,angle)*100f),2);
     string EncodePose(Packet p){
-        packed[0]=(byte)(p.id|(p.lamp?4:0)|(p.hidden?8:0)|(p.boost?16:0));
+        packed[0]=(byte)(p.id|(p.lamp?4:0)|(p.hidden?8:0)|(p.boost?16:0)|(p.id==0 ? (p.chase<<5) : 0));
         PutPoint(1,p.pos); PutAngle(13,p.yaw); PutAngle(15,p.pitch);
         if(p.id==0){PutPoint(17,p.enemy); PutAngle(29,p.rotation);}
         return "~"+Convert.ToBase64String(packed,0,p.id==0?31:17);
@@ -87,6 +88,7 @@ public sealed partial class Coop : MonoBehaviour
         if(!Active || !ready || (raw.Length!=25 && raw.Length!=45))return false;
         if(!Convert.TryFromBase64Chars(raw.AsSpan(1),packed,out int n))return false;
         int flags=packed[0];
+        incoming.chase=(flags>>5)&7;
         incoming.id=flags&3;
         if(n!=(incoming.id==0?31:17) || (Host && incoming.id==0))return false;
         incoming.pos=ReadPoint(1); incoming.yaw=ReadAngle(13); incoming.pitch=ReadAngle(15);
@@ -112,15 +114,21 @@ public sealed partial class Coop : MonoBehaviour
         float pitch=lamp?Mathf.DeltaAngle(0,lamp.transform.eulerAngles.x):0;
         bool lit=lamp && lamp.isActiveAndEnabled && lamp.intensity>0;
         bool boost=flashlightController && flashlightController.IsBoosting;
+        int chase=0;
+        if(Host){
+            var target=game.enemy.GetComponentInChildren<EnemyBehaviour>()?.ChaseTarget;
+            if(target)foreach(var member in members)if(member.Value.body==target && member.Value.hp>0){chase=member.Key+1;break;}
+            game.GetComponentInChildren<AudioManager>()?.SetCoopChase(chase==Id+1);
+        }
         var enemy=Host?game.enemy.transform.position:Vector3.zero;
         float rotation=Host?game.enemy.transform.eulerAngles.y:0;
-        if(now<refreshPose && p.hidden==me.hidden && p.lamp==lit && p.boost==boost &&
+        if(now<refreshPose && p.chase==chase && p.hidden==me.hidden && p.lamp==lit && p.boost==boost &&
            (pos-p.pos).sqrMagnitude<.0001f && (enemy-p.enemy).sqrMagnitude<.0001f &&
            Mathf.Abs(Mathf.DeltaAngle(p.yaw,yaw))<.5f && Mathf.Abs(p.pitch-pitch)<.5f &&
            Mathf.Abs(Mathf.DeltaAngle(p.rotation,rotation))<.5f)return;
         refreshPose=now+1f;
         p.id=Id;p.pos=pos;p.yaw=yaw;p.pitch=pitch;p.hidden=me.hidden;p.lamp=lit;
-        p.boost=boost;p.enemy=enemy;p.rotation=rotation;
+        p.boost=boost;p.chase=chase;p.enemy=enemy;p.rotation=rotation;
         SendPose(EncodePose(p));
     }
 
@@ -464,7 +472,7 @@ public sealed partial class Coop : MonoBehaviour
                 p.pitch = p.pitch >= -90f && p.pitch <= 90f ? p.pitch : 0f;
                 m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch,p.boost);
                 if(Host && members.Count>2)SendPose((packed[0]&3)==peer ? raw : EncodePose(p),peer);
-                if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;}
+                if(p.id==0){enemyPos=p.enemy;enemyYaw=p.rotation;enemySeen=true;game.GetComponentInChildren<AudioManager>()?.SetCoopChase(p.chase==Id+1);}
                 break;
         }
     }

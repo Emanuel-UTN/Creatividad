@@ -53,6 +53,7 @@ public class EnemyBehaviour : MonoBehaviour
 
     public bool IsRunning => isRunning;
     public bool IsChasing => state == EnemyState.Chase;
+    public Transform ChaseTarget => IsChasing ? player : null;
 
     void Awake()
     {

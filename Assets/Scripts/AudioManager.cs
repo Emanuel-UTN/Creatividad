@@ -242,6 +242,8 @@ public class AudioManager : MonoBehaviour
 
     // ---------- EVENTOS PUBLICOS ----------
 
+    public void SetCoopChase(bool chasing) { killerIsChasing = chasing; }
+
     public void StartChase()
     {
         killerIsChasing = true;
