@@ -49,7 +49,7 @@ public sealed partial class Coop : MonoBehaviour
     float nextSend,nextPing,progress;
     int assisting=-1;
     Vector3 enemyPos;
-    float enemyYaw;
+    float enemyYaw, enemyFloor;
     bool enemySeen;
     GameController game;
     PlayerController local;
@@ -267,11 +267,9 @@ public sealed partial class Coop : MonoBehaviour
             EnemyController.CoopHit=(t,d)=>{
                 foreach(var item in self.members)if(item.Value.body==t)self.Health(item.Key,Math.Max(0,item.Value.hp-d));
             };
-        }else{
-            foreach(var b in g.enemy.GetComponentsInChildren<MonoBehaviour>())
-                if(b is EnemyBehaviour || b is Movement)b.enabled=false;
-            foreach(var a in g.enemy.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>())a.enabled=false;
         }
+        self.enemyPos=g.enemy.transform.position;
+        self.enemyFloor=self.enemyPos.y;
         self.StartCoroutine(self.AfterSpawn());
     }
     System.Collections.IEnumerator AfterSpawn(){
@@ -455,7 +453,13 @@ public sealed partial class Coop : MonoBehaviour
             case "event": CoopPuzzle.Receive(p.data);break;
             case "end": Finish(p.data,p.n==1);break;
             case "pose":
-                if(p.id==Id || !m.avatar || !(p.pos.sqrMagnitude<1e9f))return;
+                if(p.id==Id || !(p.pos.sqrMagnitude<1e9f))return;
+                if(!m.avatar){
+                    Debug.LogWarning($"Coop: recuperando avatar {p.id}");
+                    m.avatar=CoopAvatar.Create(p.id,lamp);
+                    m.body=m.avatar.transform;
+                }
+                if(!m.avatar.gameObject.activeSelf)m.avatar.gameObject.SetActive(true);
                 m.hidden=p.hidden;
                 p.pitch = p.pitch >= -90f && p.pitch <= 90f ? p.pitch : 0f;
                 m.avatar.Pose(p.pos,p.yaw,p.lamp,m.hp<=0,p.hidden,p.pitch,p.boost);
@@ -502,12 +506,28 @@ public sealed partial class Coop : MonoBehaviour
             else wire.Send(0,"ping");
         }
         if(!Active || !ready || !local || end!="")return;
+        if(!game)return;
+        if(!game.enemy){
+            Debug.LogWarning($"Coop: recuperando Cuidador en {enemyPos}, anfitrión={Host}");
+            game.SpawnEnemy(enemyPos);
+        }
+        if(!game.enemy.activeSelf)game.enemy.SetActive(true);
+        if(Host){
+            var t=game.enemy.transform;
+            var pos=t.position;
+            // Flat maze. Never propagate a fall through the floor or a non-finite position.
+            if(!(pos.sqrMagnitude<1e9f) || Mathf.Abs(pos.y-enemyFloor)>3f){
+                Debug.LogWarning($"Coop: Cuidador fuera del piso en {pos}");
+                enemyPos.y=enemyFloor;
+                t.position=enemyPos;
+            }else enemyPos=pos;
+        }
         var me=members[Id];
         me.hidden=local.IsHidden;
         using(syncMarker.Auto())SyncPose(me);
         if(!Host && enemySeen){
             var e=game.enemy.transform;
-            e.position=Vector3.Lerp(e.position,enemyPos,Time.deltaTime*18);
+            e.position=(e.position-enemyPos).sqrMagnitude>16f ? enemyPos : Vector3.Lerp(e.position,enemyPos,Time.deltaTime*18);
             e.rotation=Quaternion.Slerp(e.rotation,Quaternion.Euler(0,enemyYaw,0),Time.deltaTime*18);
         }
         if(Host){

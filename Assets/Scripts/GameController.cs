@@ -56,6 +56,23 @@ public class GameController : MonoBehaviour
         pauseMenu = GetComponent<PauseMenuController>() ?? gameObject.AddComponent<PauseMenuController>();
     }
 
+    private GameObject enemyPrefab;
+    internal void SpawnEnemy(Vector3 position)
+    {
+        enemy = Instantiate(enemyPrefab, position, Quaternion.identity);
+        audioManager.SetEnemy(enemy.transform);
+        if (!Coop.Active) return;
+
+        // Keep animated bounds current when the model turns or leaves the camera.
+        foreach (var skin in enemy.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            skin.updateWhenOffscreen = true;
+        if (Coop.Host) return;
+        foreach (var b in enemy.GetComponentsInChildren<MonoBehaviour>(true))
+            if (b is EnemyBehaviour || b is Movement) b.enabled = false;
+        foreach (var agent in enemy.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>(true))
+            agent.enabled = false;
+    }
+
     public void Initialize() {
         mazeGenerator = GetComponent<MazeGenerator>();
         if (player != null)
@@ -69,8 +86,11 @@ public class GameController : MonoBehaviour
             Instantiate(cartaPrefab, MazeController.Grid[0,0].transform.position + Vector3.up * 0.5f + Vector3.forward * 1.5f, Quaternion.identity);
         }
 
-        enemy = Instantiate(enemies[Random.Range(0, enemies.Length)], MazeController.Grid[mazeGenerator.width - 1, mazeGenerator.height - 1].transform.position, Quaternion.identity);
-        audioManager.SetEnemy(enemy.transform);
+        int variant = MazeGenerator.CoopSeed.HasValue
+            ? new System.Random(MazeGenerator.CoopSeed.Value).Next(enemies.Length)
+            : Random.Range(0, enemies.Length);
+        enemyPrefab = enemies[variant];
+        SpawnEnemy(MazeController.Grid[mazeGenerator.width - 1, mazeGenerator.height - 1].transform.position);
         Coop.Spawn(this);
         if (startUI)
         {

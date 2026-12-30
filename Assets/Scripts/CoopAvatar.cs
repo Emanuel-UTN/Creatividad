@@ -7,7 +7,7 @@ public sealed class CoopAvatar : MonoBehaviour
     Light beam;
     Vector3 target;
     float targetYaw, targetPitch, stride, beamBaseIntensity, beamBoostMultiplier = 1f;
-    bool down, hidden;
+    bool down, hidden, receivedPose;
     Renderer[] renderers;
     Material suit, dark, visor, glow;
 
@@ -114,6 +114,9 @@ public sealed class CoopAvatar : MonoBehaviour
 
     public void Pose(Vector3 position, float yaw, bool lightOn, bool down, bool hidden, float pitch = 0f, bool boosted = false)
     {
+        if (!receivedPose || this.hidden != hidden || (position - transform.position).sqrMagnitude > 16f)
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
+        receivedPose = true;
         target = position;
         targetYaw = yaw;
         targetPitch = pitch;
@@ -129,6 +132,7 @@ public sealed class CoopAvatar : MonoBehaviour
 
     void Update()
     {
+        if (!receivedPose) return;
         float distance = Vector3.Distance(transform.position, target);
         float blend = 1f - Mathf.Exp(-12f * Time.deltaTime);
         transform.position = Vector3.Lerp(transform.position, target, blend);
